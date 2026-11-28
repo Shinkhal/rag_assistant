@@ -2,6 +2,7 @@
 import os
 import unittest
 from unittest.mock import patch
+import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -9,13 +10,24 @@ from fastapi.testclient import TestClient
 from backend.database import Base, get_db
 from backend.config import get_settings
 from backend.main import app
+from backend.security import (chat_limiter, login_ip_limiter, login_limiter, register_ip_limiter,
+                               register_limiter, SlidingWindowLimiter)
 from backend.services.ranking import Candidate
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.settings = patch.dict(os.environ, {"DATABASE_URL":"sqlite://", "JWT_SECRET":"test-only-secret-do-not-use-in-production-123"})
+        self.settings = patch.dict(os.environ, {
+            "DATABASE_URL":"sqlite://",
+            "JWT_SECRET":"test-only-secret-do-not-use-in-production-123",
+            "GROQ_API_KEY":"test-only-groq-key",
+        })
         self.settings.start()
         get_settings.cache_clear()
+        login_limiter.reset()
+        login_ip_limiter.reset()
+        register_limiter.reset()
+        register_ip_limiter.reset()
+        chat_limiter.reset()
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(self.engine)
         self.factory = sessionmaker(bind=self.engine)
@@ -35,6 +47,11 @@ class ApiTests(unittest.TestCase):
         self.engine.dispose()
         self.settings.stop()
         get_settings.cache_clear()
+        login_limiter.reset()
+        login_ip_limiter.reset()
+        register_limiter.reset()
+        register_ip_limiter.reset()
+        chat_limiter.reset()
 
     def test_conversation_round_trip(self):
         chat = self.client.post("/conversations/start", headers=self.headers).json()
@@ -53,8 +70,129 @@ class ApiTests(unittest.TestCase):
             user = db.query(User).first()
             self.assertEqual(user.role, "user")
             self.assertNotEqual(user.password, "long-test-password")
+            self.assertEqual(user.token_version, 0)
         self.assertEqual(self.client.get("/documents", headers=self.headers).status_code, 200)
+        profile = self.client.get("/me", headers=self.headers)
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(profile.json()["email"], "test@example.com")
+        self.assertEqual(profile.json()["role"], "user")
+
+    def test_documents_and_ingestion_jobs_are_account_scoped(self):
+        from backend.models import Document, IngestionJob, User
+
+        self.assertEqual(self.client.post("/upload", headers=self.headers,
+                                          files={"file": ("mine.txt", b"my private document", "text/plain")}).status_code,
+                         202)
+        with self.factory() as db:
+            first_user = db.query(User).filter_by(email="test@example.com").one()
+            first_user_id = first_user.id
+            first_job = db.query(IngestionJob).filter_by(filename="mine.txt").one()
+            self.assertEqual(first_job.user_id, first_user.id)
+
+            from backend.auth import hash_password
+            other_user = User(username="Other", email="other@example.com",
+                              password=hash_password("other-password"), role="user")
+            db.add(other_user)
+            db.flush()
+            db.add(Document(user_id=other_user.id, title="secret", filename="secret.txt", sha256="other-hash"))
+            db.add(IngestionJob(user_id=other_user.id, filename="secret.txt", payload=b"secret"))
+            other_user_id = other_user.id
+            db.commit()
+
+        # Identical content can be independently owned and deduplicated by
+        # each account without exposing the other's document record.
+        from hashlib import sha256
+        digest = sha256(b"identical content").hexdigest()
+        with self.factory() as db:
+            db.add_all([
+                Document(user_id=first_user_id, title="same", filename="same.txt", sha256=digest),
+                Document(user_id=other_user_id, title="same", filename="same.txt", sha256=digest),
+            ])
+            db.commit()
+        other_login = self.client.post("/login", data={"username": "other@example.com", "password": "other-password"})
+        self.assertEqual(other_login.status_code, 200)
+        other_headers = {"Authorization": "Bearer " + other_login.json()["access_token"]}
+
+        own_docs = self.client.get("/documents", headers=self.headers).json()
+        other_docs = self.client.get("/documents", headers=other_headers).json()
+        self.assertEqual([doc["filename"] for doc in own_docs], ["same.txt"])
+        self.assertEqual([doc["filename"] for doc in other_docs], ["same.txt", "secret.txt"])
+        own_jobs = self.client.get("/ingest/jobs", headers=self.headers).json()
+        other_jobs = self.client.get("/ingest/jobs", headers=other_headers).json()
+        self.assertEqual([job["filename"] for job in own_jobs], ["mine.txt"])
+        self.assertEqual([job["filename"] for job in other_jobs], ["secret.txt"])
+
+    def test_chat_retrieval_is_scoped_to_authenticated_user_and_selected_documents(self):
+        chat = self.client.post("/conversations/start", headers=self.headers).json()
+        with patch("backend.api.conversations.retrieve", return_value=[]) as retrieve_mock:
+            response = self.client.post("/conversations/chat", headers=self.headers, json={
+                "conversation_id": chat["conversation_id"], "question": "Find my document", "document_ids": [91],
+            })
+        self.assertEqual(response.status_code, 200)
+        from backend.models import User
+        with self.factory() as db:
+            own_user_id = db.query(User).filter_by(email="test@example.com").one().id
+        self.assertEqual(retrieve_mock.call_args.kwargs["user_id"], own_user_id)
+        self.assertEqual(retrieve_mock.call_args.kwargs["document_ids"], [91])
+
+    def test_retrieval_sql_always_filters_by_document_owner(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from backend.services import retrieval
+
+        db = Mock()
+        db.execute.return_value = []
+        settings = SimpleNamespace(
+            candidate_count=24, min_cosine_similarity=0.35, enable_hybrid=False,
+            enable_reranking=False, top_k=5,
+        )
+        with patch.object(retrieval, "get_settings", return_value=settings), \
+             patch.object(retrieval, "embed_query", return_value=[0.0] * 384):
+            self.assertEqual(retrieval.retrieve(db, "private query", user_id=42, document_ids=[9]), [])
+
+        sql = str(db.execute.call_args.args[0])
+        params = db.execute.call_args.args[1]
+        self.assertIn("d.user_id=:user_id", sql)
+        self.assertEqual(params["user_id"], 42)
+        self.assertEqual(params["document_ids"], [9])
 
     def test_chat_listing(self):
         self.assertEqual(self.client.post("/conversations/start", headers=self.headers).status_code, 201)
         self.assertEqual(len(self.client.get("/conversations/list", headers=self.headers).json()), 1)
+
+    def test_logout_revokes_existing_token(self):
+        self.assertEqual(self.client.post("/logout", headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.get("/conversations/list", headers=self.headers).status_code, 401)
+
+    def test_security_headers(self):
+        response = self.client.get("/conversations/list", headers=self.headers)
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_blank_inputs_are_rejected(self):
+        response = self.client.post("/register", json={"username":"   ","email":"blank@example.com","password":"long-test-password"})
+        self.assertEqual(response.status_code, 422)
+        chat = self.client.post("/conversations/start", headers=self.headers).json()
+        response = self.client.post("/conversations/chat", headers=self.headers,
+                                    json={"conversation_id":chat["conversation_id"],"question":"   "})
+        self.assertEqual(response.status_code, 422)
+
+    def test_failed_generation_keeps_user_question(self):
+        chat = self.client.post("/conversations/start", headers=self.headers).json()
+        with patch("backend.api.conversations.retrieve", return_value=[]), \
+             patch("backend.api.conversations.generate", side_effect=httpx.HTTPError("unavailable")):
+            response = self.client.post("/conversations/chat", headers=self.headers,
+                                        json={"conversation_id":chat["conversation_id"],"question":"Will this persist?"})
+        self.assertEqual(response.status_code, 503)
+        history = self.client.get(f"/conversations/messages/{chat['conversation_id']}", headers=self.headers).json()
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["role"], "user")
+        self.assertEqual(history[0]["message"], "Will this persist?")
+
+    def test_login_rate_limit(self):
+        with patch("backend.api.auth.login_limiter", SlidingWindowLimiter(limit=1, window_seconds=60)):
+            self.assertEqual(self.client.post("/login", data={"username":"test@example.com","password":"wrong-password"}).status_code, 401)
+            response = self.client.post("/login", data={"username":"test@example.com","password":"wrong-password"})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("retry-after", response.headers)

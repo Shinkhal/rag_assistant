@@ -4,10 +4,10 @@ from backend.models import Document, DocumentChunk
 from backend.services.chunking import extract_pages, chunk_pages
 from backend.services.embeddings import embedding_model, embed
 
-def ingest(db, data: bytes, filename: str):
+def ingest(db, data: bytes, filename: str, user_id: int):
     settings = get_settings()
     digest = sha256(data).hexdigest()
-    existing = db.query(Document).filter_by(sha256=digest).first()
+    existing = db.query(Document).filter_by(user_id=user_id, sha256=digest).first()
     if existing:
         return existing.id, db.query(DocumentChunk).filter_by(document_id=existing.id).count(), True
     pages = extract_pages(data, filename)
@@ -16,7 +16,7 @@ def ingest(db, data: bytes, filename: str):
         raise ValueError("No indexable content")
     if len(chunks) > 20000:
         raise ValueError("Document exceeds chunk limit")
-    document = Document(title=filename, filename=filename, sha256=digest)
+    document = Document(user_id=user_id, title=filename, filename=filename, sha256=digest)
     db.add(document)
     db.flush()
     for start in range(0, len(chunks), 64):
