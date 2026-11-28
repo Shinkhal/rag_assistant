@@ -40,8 +40,8 @@ def call(method, path, *, timeout=20, **kwargs):
         st.session_state["notice"] = "Your session expired. Sign in again."
         st.rerun()
     if not 200 <= status < 300:
-        message = ERRORS.get(status, "The backend couldn't complete this request. Check its logs.")
-        st.error(f"{message} (HTTP {status})")
+        message = ERRORS.get(status, "Something went wrong. Please try again.")
+        st.error(message)
         return None
     try:
         return response.json()

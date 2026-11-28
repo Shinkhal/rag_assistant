@@ -6,8 +6,8 @@ from backend.auth import hash_password
 
 def main():
     email = input("Administrator email: ").strip().lower()
-    password = getpass("Password (at least 12 characters): ")
-    if len(password) < 12:
+    password = getpass("Password (at least 8 characters): ")
+    if len(password) < 8:
         raise SystemExit("Password too short")
     with session_factory()() as db:
         if db.query(User).filter_by(email=email).first():

@@ -54,8 +54,10 @@ def _account():
         email = st.session_state.email or ""
         html_block(
             f'<div class="user-card"><div class="avatar">{escape(email[:1].upper() or "?")}</div>'
-            f'<div><div class="user-name">{escape(email)}</div>'
+            f'<div style="display:flex;flex-direction:column;gap:4px">'
+            f'<div class="user-name">{escape(email)}</div>'
             f'<div class="user-role">{"Administrator" if is_admin() else "Member"}</div></div></div>'
+            '<div style="height:16px;min-height:16px" aria-hidden="true"></div>'
         )
         if st.button("Sign out", width="stretch", key="sidebar_signout"):
             call("POST", "/logout")
@@ -79,17 +81,10 @@ def render(chats, chats_ok):
             _nav_button(f"{glyph}   {name}", f"nav-{name}", st.session_state.page == name, page=name)
 
         section("Recent", len(chats) if chats_ok else None)
-        st.text_input("Search conversations", placeholder="Search your chats",
-                      label_visibility="collapsed", key="chat_search")
         if not chats_ok:
             html_block('<div class="sidebar-empty">Conversations are unavailable.</div>')
+        elif chats:
+            _history(chats[:200])
         else:
-            needle = st.session_state.chat_search.casefold()
-            visible = [c for c in chats if needle in (c.get("title") or "Untitled").casefold()]
-            if visible:
-                _history(visible[:200])
-            else:
-                html_block('<div class="sidebar-empty">'
-                           + ("Nothing matches that search." if needle else "Your conversations will appear here.")
-                           + '</div>')
+            html_block('<div class="sidebar-empty">Your conversations will appear here.</div>')
         _account()

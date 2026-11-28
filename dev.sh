@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run the whole app locally with one command: API + ingestion worker + UI.
+# Edit any frontend/backend file and it reloads automatically.
 # Ctrl+C stops all of them. Usage: ./dev.sh
 set -uo pipefail
 
@@ -28,41 +29,70 @@ for port in "$API_PORT" "$UI_PORT"; do
   fi
 done
 
-pids=()
+WORKER_PIDFILE="$(mktemp)"
+STAMP="$(mktemp)"
+API_PID=""
+UI_PID=""
+WATCHER_PID=""
 
 cleanup() {
   trap - EXIT INT TERM
   echo
   echo "Shutting down..."
-  for pid in "${pids[@]}"; do
-    kill "$pid" 2>/dev/null
-  done
+  [[ -n "$WATCHER_PID" ]] && kill "$WATCHER_PID" 2>/dev/null
+  [[ -n "$API_PID" ]] && kill "$API_PID" 2>/dev/null
+  [[ -n "$UI_PID" ]] && kill "$UI_PID" 2>/dev/null
+  worker_pid="$(cat "$WORKER_PIDFILE" 2>/dev/null || true)"
+  [[ -n "$worker_pid" ]] && kill "$worker_pid" 2>/dev/null
   wait 2>/dev/null
+  rm -f "$WORKER_PIDFILE" "$STAMP"
   echo "All services stopped."
 }
 trap cleanup EXIT INT TERM
 
-start() {
-  local name="$1"
-  shift
-  "$@" > >(sed -u "s/^/[$name] /") 2>&1 &
-  pids+=("$!")
+start_worker() {
+  "${PYTHON[@]}" -m backend.worker > >(sed -u "s/^/[worker] /") 2>&1 &
+  echo "$!" > "$WORKER_PIDFILE"
 }
 
-echo "Starting API      -> http://$API_HOST:$API_PORT"
-start api "${UVICORN[@]}" backend.main:app --host "$API_HOST" --port "$API_PORT"
+watch_backend() {
+  touch "$STAMP"
+  while true; do
+    sleep 2
+    if find backend -name '*.py' -newer "$STAMP" -print -quit | grep -q .; then
+      touch "$STAMP"
+      echo "[dev] backend change detected - restarting worker"
+      kill "$(cat "$WORKER_PIDFILE")" 2>/dev/null
+      sleep 1
+      start_worker
+    fi
+  done
+}
 
-echo "Starting worker   -> ingestion jobs"
-start worker "${PYTHON[@]}" -m backend.worker
+echo "Starting API      -> http://$API_HOST:$API_PORT (reloads on backend changes)"
+echo "Applying database schema updates..."
+"${PYTHON[@]}" -m backend.init_db || exit 1
+"${UVICORN[@]}" backend.main:app --host "$API_HOST" --port "$API_PORT" \
+  --reload --reload-dir backend > >(sed -u "s/^/[api] /") 2>&1 &
+API_PID=$!
 
-echo "Starting UI       -> http://$API_HOST:$UI_PORT"
-start ui "${STREAMLIT[@]}" run frontend/app.py --server.address "$API_HOST" --server.port "$UI_PORT"
+echo "Starting worker   -> ingestion jobs (restarts on backend changes)"
+start_worker
+
+watch_backend &
+WATCHER_PID=$!
+
+echo "Starting UI       -> http://$API_HOST:$UI_PORT (reruns on frontend changes)"
+"${STREAMLIT[@]}" run frontend/app.py --server.address "$API_HOST" --server.port "$UI_PORT" \
+  --server.runOnSave true > >(sed -u "s/^/[ui] /") 2>&1 &
+UI_PID=$!
 
 echo "Press Ctrl+C to stop everything."
 echo
 
-# Exit (and clean up the rest) as soon as any service dies.
-wait -n
-status=$?
-echo "A service exited (status $status); stopping the others." >&2
-exit "$status"
+# Stop everything if the API or UI dies (worker restarts are expected).
+while kill -0 "$API_PID" 2>/dev/null && kill -0 "$UI_PID" 2>/dev/null; do
+  sleep 1
+done
+echo "API or UI exited; stopping the others." >&2
+exit 1

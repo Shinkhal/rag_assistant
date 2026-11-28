@@ -77,6 +77,85 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(profile.json()["email"], "test@example.com")
         self.assertEqual(profile.json()["role"], "user")
 
+    def test_documents_and_ingestion_jobs_are_account_scoped(self):
+        from backend.models import Document, IngestionJob, User
+
+        self.assertEqual(self.client.post("/upload", headers=self.headers,
+                                          files={"file": ("mine.txt", b"my private document", "text/plain")}).status_code,
+                         202)
+        with self.factory() as db:
+            first_user = db.query(User).filter_by(email="test@example.com").one()
+            first_user_id = first_user.id
+            first_job = db.query(IngestionJob).filter_by(filename="mine.txt").one()
+            self.assertEqual(first_job.user_id, first_user.id)
+
+            from backend.auth import hash_password
+            other_user = User(username="Other", email="other@example.com",
+                              password=hash_password("other-password"), role="user")
+            db.add(other_user)
+            db.flush()
+            db.add(Document(user_id=other_user.id, title="secret", filename="secret.txt", sha256="other-hash"))
+            db.add(IngestionJob(user_id=other_user.id, filename="secret.txt", payload=b"secret"))
+            other_user_id = other_user.id
+            db.commit()
+
+        # Identical content can be independently owned and deduplicated by
+        # each account without exposing the other's document record.
+        from hashlib import sha256
+        digest = sha256(b"identical content").hexdigest()
+        with self.factory() as db:
+            db.add_all([
+                Document(user_id=first_user_id, title="same", filename="same.txt", sha256=digest),
+                Document(user_id=other_user_id, title="same", filename="same.txt", sha256=digest),
+            ])
+            db.commit()
+        other_login = self.client.post("/login", data={"username": "other@example.com", "password": "other-password"})
+        self.assertEqual(other_login.status_code, 200)
+        other_headers = {"Authorization": "Bearer " + other_login.json()["access_token"]}
+
+        own_docs = self.client.get("/documents", headers=self.headers).json()
+        other_docs = self.client.get("/documents", headers=other_headers).json()
+        self.assertEqual([doc["filename"] for doc in own_docs], ["same.txt"])
+        self.assertEqual([doc["filename"] for doc in other_docs], ["same.txt", "secret.txt"])
+        own_jobs = self.client.get("/ingest/jobs", headers=self.headers).json()
+        other_jobs = self.client.get("/ingest/jobs", headers=other_headers).json()
+        self.assertEqual([job["filename"] for job in own_jobs], ["mine.txt"])
+        self.assertEqual([job["filename"] for job in other_jobs], ["secret.txt"])
+
+    def test_chat_retrieval_is_scoped_to_authenticated_user_and_selected_documents(self):
+        chat = self.client.post("/conversations/start", headers=self.headers).json()
+        with patch("backend.api.conversations.retrieve", return_value=[]) as retrieve_mock:
+            response = self.client.post("/conversations/chat", headers=self.headers, json={
+                "conversation_id": chat["conversation_id"], "question": "Find my document", "document_ids": [91],
+            })
+        self.assertEqual(response.status_code, 200)
+        from backend.models import User
+        with self.factory() as db:
+            own_user_id = db.query(User).filter_by(email="test@example.com").one().id
+        self.assertEqual(retrieve_mock.call_args.kwargs["user_id"], own_user_id)
+        self.assertEqual(retrieve_mock.call_args.kwargs["document_ids"], [91])
+
+    def test_retrieval_sql_always_filters_by_document_owner(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from backend.services import retrieval
+
+        db = Mock()
+        db.execute.return_value = []
+        settings = SimpleNamespace(
+            candidate_count=24, min_cosine_similarity=0.35, enable_hybrid=False,
+            enable_reranking=False, top_k=5,
+        )
+        with patch.object(retrieval, "get_settings", return_value=settings), \
+             patch.object(retrieval, "embed_query", return_value=[0.0] * 384):
+            self.assertEqual(retrieval.retrieve(db, "private query", user_id=42, document_ids=[9]), [])
+
+        sql = str(db.execute.call_args.args[0])
+        params = db.execute.call_args.args[1]
+        self.assertIn("d.user_id=:user_id", sql)
+        self.assertEqual(params["user_id"], 42)
+        self.assertEqual(params["document_ids"], [9])
+
     def test_chat_listing(self):
         self.assertEqual(self.client.post("/conversations/start", headers=self.headers).status_code, 201)
         self.assertEqual(len(self.client.get("/conversations/list", headers=self.headers).json()), 1)

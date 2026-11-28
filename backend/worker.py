@@ -26,11 +26,17 @@ def process_one() -> bool:
         job.status = "processing"
         job.attempts += 1
         job.lease_until = now + timedelta(minutes=60)
-        job_id, attempt, data, filename = job.id, job.attempts, job.payload, job.filename
+        job_id, attempt, data, filename, user_id = job.id, job.attempts, job.payload, job.filename, job.user_id
+        if user_id is None:
+            job.status, job.payload = "failed", None
+            job.error = "Document owner is unavailable; upload the document again"
+            job.lease_until = None
+            db.commit()
+            return True
         db.commit()
     try:
         with factory() as db:
-            document_id, count, _ = ingest(db, data, filename)
+            document_id, count, _ = ingest(db, data, filename, user_id)
         with factory() as db:
             job = db.query(IngestionJob).filter_by(id=job_id, attempts=attempt, status="processing").first()
             if job:

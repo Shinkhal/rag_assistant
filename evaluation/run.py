@@ -10,13 +10,15 @@ def main():
     from backend.services.retrieval import retrieve
     parser = argparse.ArgumentParser()
     parser.add_argument("--questions", type=Path, default=Path("evaluation/questions.jsonl"))
+    parser.add_argument("--user-id", type=int, required=True,
+                        help="Evaluate retrieval using this user's private document library")
     args = parser.parse_args()
     cases = [json.loads(line) for line in args.questions.read_text().splitlines() if line.strip()]
     rows = []
     with session_factory()() as db:
         for case in cases:
             start = perf_counter()
-            candidates = retrieve(db, case["question"])
+            candidates = retrieve(db, case["question"], user_id=args.user_id)
             expected = set(case["documents"])
             retrieved = list(dict.fromkeys(c.filename for c in candidates))
             hits = expected.intersection(retrieved)

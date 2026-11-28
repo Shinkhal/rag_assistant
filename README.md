@@ -62,7 +62,7 @@ python -m backend.worker
 streamlit run frontend/app.py
 ```
 
-Open http://localhost:8501, log in as the provisioned admin, and navigate to Documents to upload sample files from `uploads/`. Refresh ingestion jobs until they complete, then use Chat to ask questions. Register normal users separately.
+Open http://localhost:8501, log in as the provisioned admin, and navigate to Documents to upload sample files from `uploads/`. Documents and ingestion jobs are private to the account that uploaded them; RAG only searches that account's library. Refresh ingestion jobs until they complete, then use Chat to ask questions. Register other users separately.
 
 Sign-in is kept in a first-party cookie for 30 days, so refreshing or reopening the tab does not sign you out; signing out revokes the token server-side and clears the cookie. The workspace includes searchable conversation history, document filters, individual message citations, response timing, ingestion status, document management and a System health view. Real-time token streaming and original PDF preview are not implemented by the current backend.
 
@@ -148,7 +148,7 @@ BM25 statistics are computed within lexical candidates, not across the entire co
 
 ```bash
 python -m unittest discover -s tests -v
-python -m evaluation.run
+python -m evaluation.run --user-id <account-id>
 ```
 
 The evaluation runner requires the sample PDFs to be indexed in the configured PostgreSQL database. Ten verified document-level starter queries are provided. All five original sample PDFs are single-page roadmaps, so this evaluation cannot measure passage-level or page-level retrieval precision; add a larger corpus and human-labeled passage references for a credible benchmark.
@@ -157,11 +157,11 @@ Run dense retrieval (`ENABLE_HYBRID=false`), hybrid retrieval and hybrid + reran
 
 ## Upgrade from v1
 
-**Use a new database for this version.** The original schema has no page metadata, chunk index or job table and stores passwords in plaintext. The bootstrap deliberately rejects the old chunk schema. Back up existing data, rotate the original credentials, provision new accounts with hashed passwords, and re-upload your original documents to regenerate page-aware normalized vectors. Existing chat data is not automatically migrated. Do not delete the original database. `python -m backend.init_db` adds the `token_version` column used for logout/token revocation to an existing compatible database; tokens issued before that upgrade are rejected and users must sign in again.
+**Use a new database for this version.** The original schema has no page metadata, chunk index or job table and stores passwords in plaintext. The bootstrap deliberately rejects the old chunk schema. Back up existing data, rotate the original credentials, provision new accounts with hashed passwords, and re-upload your original documents to regenerate page-aware normalized vectors. Existing chat data is not automatically migrated. Do not delete the original database. `python -m backend.init_db` adds the `token_version` column used for logout/token revocation to an existing compatible database; tokens issued before that upgrade are rejected and users must sign in again. On upgrade to per-user document privacy, legacy documents and queued jobs without a recorded owner stay inaccessible and are excluded from RAG; re-upload them from the account that should own them.
 
 ## Before public deployment
 
-This is a production-oriented foundation, not a production certification. Validate PostgreSQL/pgvector queries, workers and Groq against a real deployment; run representative load and RAG evaluation tests. Login, registration and chat rate limiting is process-local; replace it with a shared Redis-backed limiter or enforce limits at the reverse proxy when running multiple API workers. Add TLS, reverse-proxy request limits, backups and monitoring, explicit versioned migrations, private document collections if required, OCR, response streaming, hierarchical summaries, stronger citation verification, and operational alerts. The administrator-uploaded corpus is intentionally shared with all authenticated users; upload only material intended for that audience.
+This is a production-oriented foundation, not a production certification. Validate PostgreSQL/pgvector queries, workers and Groq against a real deployment; run representative load and RAG evaluation tests. Login, registration and chat rate limiting is process-local; replace it with a shared Redis-backed limiter or enforce limits at the reverse proxy when running multiple API workers. Add TLS, reverse-proxy request limits, backups and monitoring, explicit versioned migrations, OCR, response streaming, hierarchical summaries, stronger citation verification, and operational alerts.
 
 ## License
 

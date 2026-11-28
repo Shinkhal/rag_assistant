@@ -13,10 +13,12 @@ class User(Base):
 
 class Document(Base):
     __tablename__ = "documents"
+    __table_args__ = (UniqueConstraint("user_id", "sha256", name="uq_documents_user_sha256"),)
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     title = Column(Text, nullable=False)
     filename = Column(Text, nullable=False)
-    sha256 = Column(String(64), unique=True)
+    sha256 = Column(String(64))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class DocumentChunk(Base):
@@ -50,6 +52,7 @@ class ConversationMessage(Base):
 class IngestionJob(Base):
     __tablename__ = "ingestion_jobs"
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     filename = Column(String(255), nullable=False)
     payload = Column(LargeBinary)
     status = Column(String(20), nullable=False, default="pending", index=True)

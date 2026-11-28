@@ -56,25 +56,12 @@ BASE = """
   background: rgba(255,255,255,.08) !important;
 }
 
-/* recent + search */
+/* recent conversations */
 [data-testid="stSidebar"] .count { background: transparent; border-color: rgba(230,189,110,.5); color: #e6bd6e; }
-[data-testid="stSidebar"] .section-label { margin: 1.4rem .2rem .55rem; color: var(--ink-3); }
-[data-testid="stSidebar"] .st-key-chat_search { margin: 0 0 .6rem; }
-[data-testid="stSidebar"] [data-testid="stTextInputRootElement"] {
-  background: rgba(255,255,255,.07) !important;
-  border: 1px solid rgba(255,255,255,.16) !important; border-radius: 8px !important;
+[data-testid="stSidebar"] .section-label {
+  margin: 1.45rem .2rem .75rem !important; padding-top: .2rem;
+  line-height: 1.5 !important; color: var(--ink-3);
 }
-[data-testid="stSidebar"] [data-testid="stTextInputRootElement"]:focus-within {
-  border-color: #e6bd6e !important; background: rgba(255,255,255,.10) !important;
-}
-[data-testid="stSidebar"] [data-testid="stTextInput"] [data-baseweb="input"],
-[data-testid="stSidebar"] [data-testid="stTextInput"] [data-baseweb="base-input"] {
-  background: transparent !important; border: 0 !important; box-shadow: none !important;
-}
-[data-testid="stSidebar"] [data-testid="stTextInput"] input {
-  color: #f6f1e3 !important; font-size: .86rem !important; padding: .55rem .7rem !important;
-}
-[data-testid="stSidebar"] [data-testid="stTextInput"] input::placeholder { color: #93b5af !important; font-style: normal !important; }
 
 .st-key-chat-history {
   max-height: calc(100dvh - 480px) !important; min-height: 110px;
@@ -95,12 +82,14 @@ BASE = """
 .history-label { margin: .8rem .7rem .25rem !important; color: var(--ink-3) !important; }
 
 /* account block pinned to the bottom edge */
-.st-key-sidebar-account {
+.st-key-sidebar-account { 
   position: fixed; left: 0; bottom: 0; width: 280px; z-index: 5; margin: 0;
   padding: 14px 16px 12px; background: #0a3639;
   border-top: 1px solid rgba(255,255,255,.12); gap: .35rem !important;
 }
-.st-key-sidebar-account .user-card { border-top: 0; margin: 0 0 12px; padding: 0; gap: .7rem; }
+.st-key-sidebar-account .user-card { border-top: 0; margin: 0 !important; padding: 0; gap: .7rem; }
+.st-key-sidebar-account .user-name { line-height: 1.35; }
+.st-key-sidebar-account .user-role { margin-top: .18rem; line-height: 1.35; }
 .st-key-sidebar-account .avatar {
   width: 34px; height: 34px; background: #f0e4c4 !important; color: #0b3d41 !important;
   border: 0 !important; font-weight: 600; font-size: .8rem;
@@ -109,11 +98,16 @@ BASE = """
 .st-key-sidebar-account .user-role { color: #93b5af; }
 [data-testid="stSidebar"] .st-key-sidebar_signout button {
   font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: .84rem;
-  color: var(--ink-2) !important; min-height: 2.2rem; padding: .3rem .6rem !important;
-  border: 1px solid rgba(255,255,255,.16) !important; border-radius: 8px !important;
+  color: #fff !important; min-height: 2.2rem; padding: .3rem .6rem !important;
+  background: #a83232 !important; border: 1px solid #a83232 !important; border-radius: 8px !important;
   justify-content: center !important;
 }
-[data-testid="stSidebar"] .st-key-sidebar_signout button:hover { color: #fff !important; background: rgba(255,255,255,.08) !important; }
+[data-testid="stSidebar"] .st-key-sidebar_signout {
+  margin-top: 1rem !important;
+}
+[data-testid="stSidebar"] .st-key-sidebar_signout button:hover {
+  color: #fff !important; background: #c13d3d !important; border-color: #c13d3d !important;
+}
 @media (max-width: 899px) { .st-key-sidebar-account { width: 100%; } }
 """
 
@@ -157,7 +151,10 @@ html, body, .stApp, [data-testid="stAppViewContainer"], .stMain {
   height: calc(100dvh - 64px - 108px);
   min-height: 0 !important; max-height: none !important;
   padding: 28px 0 16px !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.st-key-chat-body::-webkit-scrollbar { display: none; }
 .st-key-scroll-anchor { position: absolute; height: 0; overflow: hidden; }
 
 /* composer: Streamlit pins a top-level chat_input to the bottom */

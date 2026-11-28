@@ -42,7 +42,7 @@ HERO = f"""
 def _sign_in():
     html_block('<div class="access-form-title">Welcome back</div>'
                '<div class="access-form-sub">Sign in to open your reading desk.</div>')
-    with st.form("signin_form", border=False):
+    with st.form("signin_form", border=False, enter_to_submit=False):
         email = st.text_input("Email", placeholder="you@company.com")
         password = st.text_input("Password", type="password", placeholder="Your password")
         submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
@@ -71,10 +71,10 @@ def _sign_in():
 def _sign_up():
     html_block('<div class="access-form-title">Create your account</div>'
                '<div class="access-form-sub">A private desk for your team’s documents.</div>')
-    with st.form("signup_form", border=False):
+    with st.form("signup_form", border=False, enter_to_submit=False):
         name = st.text_input("Full name", placeholder="Ada Lovelace")
         email = st.text_input("Email", placeholder="you@company.com")
-        password = st.text_input("Password", type="password", placeholder="At least 12 characters")
+        password = st.text_input("Password", type="password", placeholder="At least 8 characters")
         confirm = st.text_input("Confirm password", type="password", placeholder="Repeat your password")
         submitted = st.form_submit_button("Create account", type="primary", width="stretch")
     if not submitted:
@@ -84,8 +84,8 @@ def _sign_up():
         st.error("Enter your full name.")
     elif not email or "@" not in email:
         st.error("Enter a valid email address.")
-    elif len(password) < 12:
-        st.error("Use at least 12 characters for your password.")
+    elif len(password) < 8:
+        st.error("Use at least 8 characters for your password.")
     elif password != confirm:
         st.error("Passwords do not match.")
     else:

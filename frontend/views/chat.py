@@ -2,7 +2,7 @@
 import streamlit as st
 from core.api import call, upload_documents
 from core.config import ALLOWED_UPLOADS
-from core.state import is_admin, notify
+from core.state import notify
 from ui.components import doc_row, empty_state, escape, html_block, scroll_to_bottom, sources_panel
 
 SUGGESTIONS = [
@@ -55,17 +55,16 @@ def _sources_popover(docs, docs_ok, doc_names, scope_key):
                 doc_row(document.get("filename", "Document"), "Indexed", "Ready")
         elif docs_ok:
             html_block('<div class="rail-empty">No documents indexed yet.</div>')
-        if is_admin():
-            html_block('<div class="rail-label">Add a source</div>'
-                       '<div class="rail-sub">PDF, TXT, Markdown or CSV · 20 MB per file.</div>')
-            files = st.file_uploader("Upload", type=ALLOWED_UPLOADS, accept_multiple_files=True,
-                                     label_visibility="collapsed", key="chat_document_upload")
-            if files and st.button(f"Upload {len(files)} file{'s' if len(files) != 1 else ''}",
-                                   type="primary", width="stretch", key="chat_upload_submit"):
-                with st.spinner("Uploading…"):
-                    queued = upload_documents(files)
-                if queued:
-                    notify(f"Queued {queued} document(s). They appear once indexing completes.")
+        html_block('<div class="rail-label">Add a source</div>'
+                   '<div class="rail-sub">Private to your account · PDF, TXT, Markdown or CSV · 20 MB per file.</div>')
+        files = st.file_uploader("Upload", type=ALLOWED_UPLOADS, accept_multiple_files=True,
+                                 label_visibility="collapsed", key="chat_document_upload")
+        if files and st.button(f"Upload {len(files)} file{'s' if len(files) != 1 else ''}",
+                               type="primary", width="stretch", key="chat_upload_submit"):
+            with st.spinner("Uploading…"):
+                queued = upload_documents(files)
+            if queued:
+                notify(f"Queued {queued} document(s). They appear once indexing completes.")
     return selected
 
 

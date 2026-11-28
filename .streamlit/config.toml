@@ -16,3 +16,4 @@ gatherUsageStats = false
 [server]
 headless = true
 maxUploadSize = 20
+runOnSave = true

@@ -343,7 +343,6 @@ hr { border-color: var(--rule); }
   text-transform: uppercase;
   color: var(--ink-3);
 }
-[data-testid="stSidebar"] .st-key-chat_search { margin: .1rem 0 .05rem; }
 .user-card {
   display: flex; align-items: center; gap: .6rem;
   margin: 1rem 0 .45rem;
@@ -570,17 +569,10 @@ hr { border-color: var(--rule); }
   max-height: calc(100vh - 380px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule-strong) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.st-key-chat-body::-webkit-scrollbar { width: 8px; }
-.st-key-chat-body::-webkit-scrollbar-thumb {
-  background: var(--rule-strong);
-  border-radius: 8px;
-  border: 2px solid var(--surface);
-}
-.st-key-chat-body::-webkit-scrollbar-track { background: transparent; }
+.st-key-chat-body::-webkit-scrollbar { display: none; }
 .st-key-chat-composer {
   border-top: 1px solid var(--rule);
   background: rgba(247, 243, 233, .55);

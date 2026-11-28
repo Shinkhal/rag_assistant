@@ -51,7 +51,7 @@ def chat(request: ChatRequest, user=Depends(get_current_user), db: Session = Dep
     prior = [{"role": m.role, "message": m.message[:1500]} for m in reversed(history)]
     start = perf_counter()
     query = rewrite_query(request.question, prior)
-    candidates = retrieve(db, query, request.document_ids)
+    candidates = retrieve(db, query, user_id=user.id, document_ids=request.document_ids)
     retrieval_ms = (perf_counter() - start) * 1000
 
     # Persist the question before the slow external LLM call. Committing here
