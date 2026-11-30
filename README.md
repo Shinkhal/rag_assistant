@@ -64,7 +64,7 @@ streamlit run frontend/app.py
 
 Open http://localhost:8501, log in as the provisioned admin, and navigate to Documents to upload sample files from `uploads/`. Documents and ingestion jobs are private to the account that uploaded them; RAG only searches that account's library. Refresh ingestion jobs until they complete, then use Chat to ask questions. Register other users separately.
 
-Sign-in is kept in a first-party cookie for 30 days, so refreshing or reopening the tab does not sign you out; signing out revokes the token server-side and clears the cookie. The workspace includes searchable conversation history, document filters, individual message citations, response timing, ingestion status, document management and a System health view. Real-time token streaming and original PDF preview are not implemented by the current backend.
+Sign-in tokens are kept only in Streamlit server-side session state; they are never written to a JavaScript-readable cookie or URL. A browser refresh or reopened tab requires signing in again. Signing out revokes the token server-side and clears the session. The workspace includes searchable conversation history, document filters, individual message citations, response timing, ingestion status, document management and a System health view. Real-time token streaming and original PDF preview are not implemented by the current backend.
 
 API documentation: http://localhost:8000/docs.
 
@@ -78,7 +78,7 @@ frontend/
 ├── core/
 │   ├── config.py       # API base URL, allowed upload types
 │   ├── state.py        # session defaults, notices, is_admin()
-│   ├── session.py      # persistent sign-in cookie and restore
+│   ├── session.py      # server-side sign-in session and restore
 │   └── api.py          # API client (call, upload_documents)
 ├── ui/
 │   ├── styles.py       # global CSS and colour tokens

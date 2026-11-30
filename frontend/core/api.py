@@ -1,7 +1,6 @@
 """Backend API client. Every view talks to the backend through here."""
 import requests
 import streamlit as st
-from core import session
 from core.config import API
 
 ERRORS = {
@@ -35,7 +34,6 @@ def call(method, path, *, timeout=20, **kwargs):
 
     status = response.status_code
     if status == 401 and st.session_state.token:
-        session.forget()
         st.session_state.clear()
         st.session_state["notice"] = "Your session expired. Sign in again."
         st.rerun()

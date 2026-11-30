@@ -63,7 +63,6 @@ def _sign_in():
                 role=result.get("role", "user"),
                 email=email,
                 page="Chat",
-                _remember_token=result["access_token"],
             )
             st.rerun()
 

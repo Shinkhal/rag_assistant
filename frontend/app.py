@@ -20,11 +20,6 @@ from views import auth, chat, documents, sidebar, system
 state.init()
 styles.inject()
 
-# A token issued during the previous run is written once the page is live.
-pending = st.session_state.pop("_remember_token", None)
-if pending:
-    session.remember(pending)
-
 if not session.restore():
     auth.render()
     st.stop()
