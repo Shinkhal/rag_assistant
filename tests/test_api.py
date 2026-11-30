@@ -1,13 +1,18 @@
-"""API integration tests using a temporary SQLite metadata DB and mocked retrieval."""
+"""API integration tests against the configured PostgreSQL/pgvector database.
+
+Provider calls remain mocked, but authentication, ownership, ingestion jobs and
+conversation persistence use the same database engine as the running service.
+Set DATABASE_URL in the environment (or .env) before running this suite.
+"""
 import os
 import unittest
+from uuid import uuid4
 from unittest.mock import patch
 import httpx
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
-from backend.database import Base, get_db
+from backend.database import get_db
 from backend.config import get_settings
 from backend.main import app
 from backend.security import (chat_limiter, login_ip_limiter, login_limiter, register_ip_limiter,
@@ -17,32 +22,50 @@ from backend.services.ranking import Candidate
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.settings = patch.dict(os.environ, {
-            "DATABASE_URL":"sqlite://",
             "JWT_SECRET":"test-only-secret-do-not-use-in-production-123",
             "GROQ_API_KEY":"test-only-groq-key",
         })
         self.settings.start()
         get_settings.cache_clear()
+        configured = get_settings().database_url
+        if configured.startswith("sqlite"):
+            raise RuntimeError("API tests require the PostgreSQL DATABASE_URL from the environment")
+        self.engine = create_engine(configured, pool_pre_ping=True)
         login_limiter.reset()
         login_ip_limiter.reset()
         register_limiter.reset()
         register_ip_limiter.reset()
         chat_limiter.reset()
-        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-        Base.metadata.create_all(self.engine)
         self.factory = sessionmaker(bind=self.engine)
         def db():
             with self.factory() as session:
                 yield session
         app.dependency_overrides[get_db] = db
         self.client = TestClient(app)
-        result = self.client.post("/register", json={"username":"Test","email":"test@example.com","password":"long-test-password"})
+        self.test_id = uuid4().hex[:12]
+        self.email = f"codex-test-{self.test_id}@example.com"
+        self.other_email = f"codex-other-{self.test_id}@example.com"
+        result = self.client.post("/register", json={"username":"Test","email":self.email,"password":"long-test-password"})
         self.assertEqual(result.status_code, 201)
-        result = self.client.post("/login", data={"username":"test@example.com","password":"long-test-password"})
+        result = self.client.post("/login", data={"username":self.email,"password":"long-test-password"})
         self.assertEqual(result.status_code, 200)
         self.headers = {"Authorization":"Bearer "+result.json()["access_token"]}
 
     def tearDown(self):
+        with self.engine.begin() as db:
+            user_ids = [row[0] for row in db.execute(
+                text("SELECT id FROM users WHERE email IN (:email, :other_email)"),
+                {"email": self.email, "other_email": self.other_email},
+            )]
+            if user_ids:
+                # PostgreSQL ARRAY parameters keep cleanup scoped to this run.
+                params = {"ids": user_ids}
+                db.execute(text("DELETE FROM conversation_messages WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id = ANY(:ids))"), params)
+                db.execute(text("DELETE FROM conversations WHERE user_id = ANY(:ids)"), params)
+                db.execute(text("DELETE FROM document_chunks WHERE document_id IN (SELECT id FROM documents WHERE user_id = ANY(:ids))"), params)
+                db.execute(text("DELETE FROM documents WHERE user_id = ANY(:ids)"), params)
+                db.execute(text("DELETE FROM ingestion_jobs WHERE user_id = ANY(:ids)"), params)
+                db.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), params)
         app.dependency_overrides.clear()
         self.engine.dispose()
         self.settings.stop()
@@ -67,14 +90,14 @@ class ApiTests(unittest.TestCase):
     def test_user_registration_role(self):
         from backend.models import User
         with self.factory() as db:
-            user = db.query(User).first()
+            user = db.query(User).filter_by(email=self.email).one()
             self.assertEqual(user.role, "user")
             self.assertNotEqual(user.password, "long-test-password")
             self.assertEqual(user.token_version, 0)
         self.assertEqual(self.client.get("/documents", headers=self.headers).status_code, 200)
         profile = self.client.get("/me", headers=self.headers)
         self.assertEqual(profile.status_code, 200)
-        self.assertEqual(profile.json()["email"], "test@example.com")
+        self.assertEqual(profile.json()["email"], self.email)
         self.assertEqual(profile.json()["role"], "user")
 
     def test_documents_and_ingestion_jobs_are_account_scoped(self):
@@ -84,13 +107,13 @@ class ApiTests(unittest.TestCase):
                                           files={"file": ("mine.txt", b"my private document", "text/plain")}).status_code,
                          202)
         with self.factory() as db:
-            first_user = db.query(User).filter_by(email="test@example.com").one()
+            first_user = db.query(User).filter_by(email=self.email).one()
             first_user_id = first_user.id
             first_job = db.query(IngestionJob).filter_by(filename="mine.txt").one()
             self.assertEqual(first_job.user_id, first_user.id)
 
             from backend.auth import hash_password
-            other_user = User(username="Other", email="other@example.com",
+            other_user = User(username="Other", email=self.other_email,
                               password=hash_password("other-password"), role="user")
             db.add(other_user)
             db.flush()
@@ -109,7 +132,7 @@ class ApiTests(unittest.TestCase):
                 Document(user_id=other_user_id, title="same", filename="same.txt", sha256=digest),
             ])
             db.commit()
-        other_login = self.client.post("/login", data={"username": "other@example.com", "password": "other-password"})
+        other_login = self.client.post("/login", data={"username": self.other_email, "password": "other-password"})
         self.assertEqual(other_login.status_code, 200)
         other_headers = {"Authorization": "Bearer " + other_login.json()["access_token"]}
 
@@ -131,7 +154,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         from backend.models import User
         with self.factory() as db:
-            own_user_id = db.query(User).filter_by(email="test@example.com").one().id
+            own_user_id = db.query(User).filter_by(email=self.email).one().id
         self.assertEqual(retrieve_mock.call_args.kwargs["user_id"], own_user_id)
         self.assertEqual(retrieve_mock.call_args.kwargs["document_ids"], [91])
 
@@ -192,7 +215,7 @@ class ApiTests(unittest.TestCase):
 
     def test_login_rate_limit(self):
         with patch("backend.api.auth.login_limiter", SlidingWindowLimiter(limit=1, window_seconds=60)):
-            self.assertEqual(self.client.post("/login", data={"username":"test@example.com","password":"wrong-password"}).status_code, 401)
-            response = self.client.post("/login", data={"username":"test@example.com","password":"wrong-password"})
+            self.assertEqual(self.client.post("/login", data={"username":self.email,"password":"wrong-password"}).status_code, 401)
+            response = self.client.post("/login", data={"username":self.email,"password":"wrong-password"})
         self.assertEqual(response.status_code, 429)
         self.assertIn("retry-after", response.headers)

@@ -7,7 +7,6 @@ DEFAULTS = {
     "last_metrics": {}, "notice": None,
     "pending_question": None,
     "auth_view": "Sign in", "auth_redirect": None,
-    "_remember_token": None,
 }
 
 
