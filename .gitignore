@@ -17,9 +17,13 @@ venv/
 *.faiss
 *.pkl
 
-# Streamlit local state (keep the shared theme config)
-.streamlit/*
-!.streamlit/config.toml
+# Agent / tool scaffolding (leftover empty dirs)
+.agents/
+.codex/
+.aws/
+
+# Ruff
+.ruff_cache/
 
 # VS Code
 .vscode/
@@ -28,6 +32,5 @@ venv/
 .DS_Store
 Thumbs.db
 
-.venv/
 .pytest_cache/
 .coverage

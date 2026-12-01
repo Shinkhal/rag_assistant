@@ -27,7 +27,8 @@ def create_access_token(user: User) -> str:
                        "exp": now + timedelta(minutes=settings.access_token_minutes)},
                       settings.jwt_secret.get_secret_value(), algorithm="HS256")
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def user_from_token(token: str, db: Session) -> User | None:
+    """Resolve a bearer token to a user, or None when it is invalid/revoked."""
     try:
         claims = jwt.decode(token, get_settings().jwt_secret.get_secret_value(), algorithms=["HS256"],
                             options={"require": ["sub", "ver", "exp", "iat"]})
@@ -36,6 +37,13 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
             return user
     except (jwt.InvalidTokenError, ValueError, TypeError):
         pass
+    return None
+
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    user = user_from_token(token, db)
+    if user is not None:
+        return user
     raise HTTPException(401, "Invalid or expired credentials", headers={"WWW-Authenticate": "Bearer"})
 
 def admin_required(user: User = Depends(get_current_user)) -> User:

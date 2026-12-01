@@ -25,8 +25,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install fastapi sqlalchemy pgvector "psycopg[binary]" pydantic-settings "pydantic[email]" PyJWT "pwdlib[argon2]" python-multipart httpx requests "streamlit>=1.41,<2"
-      - run: python -m compileall -q backend frontend streamlit_app.py
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q backend web
       - name: Run tests against PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg://rag_ci:rag_ci_password@127.0.0.1:${{ job.services.postgres.ports[5432] }}/rag_ci

@@ -109,7 +109,8 @@ class ApiTests(unittest.TestCase):
         with self.factory() as db:
             first_user = db.query(User).filter_by(email=self.email).one()
             first_user_id = first_user.id
-            first_job = db.query(IngestionJob).filter_by(filename="mine.txt").one()
+            first_job = db.query(IngestionJob).filter_by(
+                filename="mine.txt", user_id=first_user.id).one()
             self.assertEqual(first_job.user_id, first_user.id)
 
             from backend.auth import hash_password

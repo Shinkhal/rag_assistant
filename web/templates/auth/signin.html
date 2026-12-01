@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import password_field %}
+{% block title %}Sign in · Document Intelligence{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<main class="auth-shell">
+  <section class="auth-hero">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/>
+          <path d="M9 12.5h7M9 16h5"/>
+        </svg>
+      </span>
+      <span class="brand-text">Document <em>Intelligence</em></span>
+    </div>
+
+    <span class="kicker">Evidence-first answers</span>
+    <h1 class="hero-title">Every answer comes with its <em>paper trail</em>.</h1>
+    <p class="hero-lede">
+      Bring your reports, manuals and meeting notes into one searchable desk.
+      Ask questions in plain language and follow every claim back to the page
+      that supports it.
+    </p>
+
+    <ol class="steps">
+      <li>
+        <span class="step-num">01</span>
+        <div><strong>Gather</strong>
+          <span>Drop in PDFs, notes and spreadsheets. Indexing runs quietly in the background.</span></div>
+      </li>
+      <li>
+        <span class="step-num">02</span>
+        <div><strong>Ask</strong>
+          <span>Put a question to the whole collection, or narrow the search to a single source.</span></div>
+      </li>
+      <li>
+        <span class="step-num">03</span>
+        <div><strong>Verify</strong>
+          <span>Open the footnote behind each statement and read the original excerpt.</span></div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="auth-panel">
+    <div class="panel-head">
+      <span class="eyebrow">Member access</span>
+      <span class="pill">Secure</span>
+    </div>
+
+    <h2 class="panel-title">Welcome back</h2>
+    <p class="panel-sub">Sign in to open your reading desk.</p>
+
+    {% if registered %}<p class="notice ok">Account created. Sign in to continue.</p>{% endif %}
+    {% if error %}<p class="notice bad">{{ error }}</p>{% endif %}
+
+    <form method="post" action="/signin" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+
+      <label class="field">
+        <span>Email</span>
+        <input type="email" name="email" autocomplete="email" placeholder="you@company.com" required>
+      </label>
+
+      {{ password_field("password", "Password", "password",
+                        "current-password", "Your password") }}
+
+      <button type="submit" class="btn primary">Sign in</button>
+    </form>
+
+    <p class="switch">New here? <a href="/signup">Create an account</a></p>
+    <p class="fineprint">Private workspace · Footnotes on every answer</p>
+  </section>
+</main>
+<script src="/static/js/password-reveal.js?v=3" defer></script>
+{% endblock %}

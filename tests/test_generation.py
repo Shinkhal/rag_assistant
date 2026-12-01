@@ -58,5 +58,45 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(payload["evidence"][0]["filename"], "doc.pdf")
 
 
+class StreamTests(unittest.TestCase):
+    def test_stream_completion_parses_deltas_and_skips_noise(self):
+        lines = [
+            'data: {"choices":[{"delta":{"role":"assistant"}}]}',
+            'data: {"choices":[{"delta":{"content":"Hello"}}]}',
+            ': keep-alive',
+            'data: {"choices":[{"delta":{"content":" world"}}]}',
+            'data: [DONE]',
+            'data: {"choices":[{"delta":{"content":" after done"}}]}',
+        ]
+        response = Mock()
+        response.raise_for_status = Mock()
+        response.iter_lines = Mock(return_value=lines)
+        stream = Mock()
+        stream.__enter__ = Mock(return_value=response)
+        stream.__exit__ = Mock(return_value=False)
+        with patch("backend.services.generation.get_settings", return_value=settings()), \
+             patch("backend.services.generation.httpx.stream", return_value=stream) as call:
+            self.assertEqual(list(generation.stream_completion("system", "user")),
+                             ["Hello", " world"])
+        self.assertTrue(call.call_args.kwargs["json"]["stream"])
+        self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer test-groq-key")
+
+    def test_stream_answer_reassembles_split_citation(self):
+        candidate = SimpleNamespace(filename="doc.pdf", page=2, content="Evidence text")
+        deltas = ["Grounded ", "【S", "1】", " and 【", "S2", "】."]
+
+        def fake_completion(system, user):
+            return iter(deltas)
+
+        with patch.object(generation, "stream_completion", side_effect=fake_completion):
+            text = "".join(generation.stream_answer("What?", [candidate]))
+
+        self.assertEqual(text, "Grounded [S1] and [S2].")
+        self.assertNotIn("【", text)
+
+    def test_stream_answer_without_candidates_yields_fallback(self):
+        self.assertEqual(list(generation.stream_answer("question", [])), [generation.FALLBACK])
+
+
 if __name__ == "__main__":
     unittest.main()

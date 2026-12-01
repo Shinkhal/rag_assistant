@@ -1,0 +1,11 @@
+{% if history %}
+  {% for label, items in history %}
+  <p class="history-label">{{ label }}</p>
+  {% for conversation in items %}
+  <a class="history-item{% if conversation.id == active_id %} active{% endif %}"
+     href="/c/{{ conversation.id }}">{{ conversation.title|truncate(80, true, "…") }}</a>
+  {% endfor %}
+  {% endfor %}
+{% else %}
+  <p class="history-empty">Your conversations will appear here.</p>
+{% endif %}

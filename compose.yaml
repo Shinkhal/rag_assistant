@@ -31,15 +31,5 @@ services:
     depends_on:
       api:
         condition: service_healthy
-  frontend:
-    build:
-      context: .
-      network: host
-    environment:
-      API_BASE: http://api:8000
-    command: ["streamlit", "run", "frontend/app.py", "--server.address=0.0.0.0"]
-    ports:
-      - "127.0.0.1:8501:8501"
-    depends_on: [api]
   redis:
     image: redis:7-alpine

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_macros.html" import account, brand, nav, turn %}
+{% block title %}{{ title }} · Document Intelligence{% endblock %}
+{% block body_class %}workspace chat-page{% endblock %}
+{% block content %}
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      {{ brand() }}
+      <a class="btn primary block" href="/chat/new">＋ New conversation</a>
+      {{ nav('chat', user) }}
+    </div>
+
+    <div id="history" class="history">
+      {% include "chat/_history.html" %}
+    </div>
+
+    {{ account(user, csrf_token) }}
+  </aside>
+
+  <main class="chat-main">
+    <header class="chat-head">
+      <h1 class="chat-title" data-chat-title>{{ title }}</h1>
+
+      <details class="scope">
+        <summary class="btn ghost small">Sources · {{ documents|length }}</summary>
+        <div class="scope-panel">
+          {% if documents %}
+          <p class="scope-label">Search in</p>
+          <label class="check">
+            <input type="checkbox" data-scope-all checked> All documents
+          </label>
+          <div class="scope-divider"></div>
+          {% for document in documents %}
+          <label class="check">
+            <input type="checkbox" form="composer" name="document_ids"
+                   value="{{ document.id }}" data-scope> {{ document.filename }}
+          </label>
+          {% endfor %}
+          {% else %}
+          <p class="muted">No documents indexed yet.</p>
+          {% endif %}
+        </div>
+      </details>
+    </header>
+
+    <div id="messages" class="messages" data-conversation="{{ active_id or '' }}">
+      {% if messages %}
+        {% for message in messages %}{{ turn(message) }}{% endfor %}
+      {% else %}
+      <div class="empty">
+        <span class="empty-mark" aria-hidden="true">✦</span>
+        <h2>What would you like to know?</h2>
+        <p class="muted">
+          {% if documents %}
+          Ask a question about your documents. Every answer links back to its source.
+          {% else %}
+          No documents are indexed yet. Upload one from the library to get started.
+          {% endif %}
+        </p>
+        {% if documents %}
+        <div class="suggestions">
+          {% for suggestion in [
+            "Summarize the key takeaways",
+            "What are the main themes?",
+            "Which details should I pay attention to?",
+            "What questions does this document answer?"
+          ] %}
+          <button type="button" class="suggestion" data-suggestion="{{ suggestion }}">{{ suggestion }}</button>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <article class="turn assistant live" id="live" hidden>
+        <div class="answer" data-live-answer></div>
+        <div data-live-sources></div>
+        <p class="answer-meta" data-live-meta></p>
+      </article>
+    </div>
+
+    <form id="composer" class="composer" method="post" action="/partials/chat/turn"
+          data-stream-url="/partials/chat/turn" data-history-url="/partials/history">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="conversation_id" value="{{ active_id or '' }}">
+      <div class="composer-box">
+        <textarea name="question" rows="1" maxlength="4000"
+                  placeholder="{{ 'Message Document Intelligence…' if documents else 'Upload a document to start asking questions' }}"
+                  {% if not documents %}disabled{% endif %}
+                  aria-label="Your question"></textarea>
+        <div class="composer-toolbar">
+          <span class="composer-hint">Enter to send · Shift + Enter for a new line</span>
+          <button type="submit" class="send-button" aria-label="Send message"
+                  {% if not documents %}disabled{% endif %}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m5 12 14-7-4 14-3-6-7-1Z"/>
+              <path d="M12 13 19 5"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+
+<script src="/static/js/chat-stream.js" defer></script>
+{% endblock %}

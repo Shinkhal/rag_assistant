@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import account, brand, nav %}
+{% block title %}Library · Document Intelligence{% endblock %}
+{% block body_class %}workspace library-page{% endblock %}
+{% block content %}
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      {{ brand() }}
+      <a class="btn primary block" href="/chat/new">＋ New conversation</a>
+      {{ nav('library', user) }}
+    </div>
+    <div class="history"></div>
+    {{ account(user, csrf_token) }}
+  </aside>
+
+  <main class="page-main">
+    <header class="page-head">
+      <div>
+        <p class="kicker">Your library</p>
+        <h1>Bring your documents together.</h1>
+        <p class="muted">Upload a file, let it finish processing, then ask questions about it in Chat.</p>
+      </div>
+      <a class="btn ghost" href="/chat">Ask your documents <span aria-hidden="true">→</span></a>
+    </header>
+
+    {% if notice %}<p class="notice ok">{{ notice }}</p>{% endif %}
+
+    <section class="card upload-card" data-dropzone>
+      <div class="card-heading-row">
+        <div>
+          <h2 class="card-title">Upload documents</h2>
+          <p class="card-sub">Your files stay private and become searchable when processing finishes.</p>
+        </div>
+        <span class="upload-limit">Up to {{ max_upload_mb }} MB per file</span>
+      </div>
+
+      <form method="post" action="/library/upload" enctype="multipart/form-data"
+            class="upload-form" data-upload data-max-bytes="{{ max_upload_bytes }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <label class="drop-target" for="file-input">
+          <span class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4m0 0 4 4m-4-4-4 4"/>
+              <path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>
+            </svg>
+          </span>
+          <span class="drop-title">Drag documents here</span>
+          <span class="drop-hint">or <span class="drop-browse">browse your files</span>
+            · PDF, TXT, MD, CSV · {{ max_upload_mb }} MB each</span>
+        </label>
+        <input id="file-input" class="visually-hidden" type="file" name="files" multiple required
+               accept=".pdf,.txt,.md,.csv,application/pdf,text/plain,text/markdown,text/csv">
+
+        <p class="drop-notice" data-drop-notice role="status" hidden></p>
+        <ul class="picked" data-picked aria-label="Files ready to upload" hidden></ul>
+
+        <div class="upload-actions">
+          <button type="submit" class="btn primary" data-upload-submit>Upload and start indexing</button>
+        </div>
+      </form>
+    </section>
+
+    {% set attention_jobs = jobs|selectattr('status', 'in', ['pending', 'processing', 'failed'])|list %}
+    {% if attention_jobs %}
+    <section class="section-block upload-status">
+      <div class="section-head">
+        <div>
+          <p class="kicker">Status</p>
+          <h2>Uploads in progress</h2>
+        </div>
+      </div>
+      {% include "library/_jobs.html" %}
+    </section>
+    {% endif %}
+
+    <section class="section-block">
+      <div class="section-head">
+        <div>
+          <p class="kicker">Ready to use</p>
+          <h2>Your documents</h2>
+        </div>
+        <span class="muted">{{ documents|length }} file{% if documents|length != 1 %}s{% endif %}</span>
+      </div>
+      {% include "library/_documents.html" %}
+    </section>
+  </main>
+</div>
+
+<script src="/static/js/library.js" defer></script>
+<script src="/static/js/upload-drop.js" defer></script>
+{% endblock %}

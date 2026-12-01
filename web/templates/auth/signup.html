@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import password_field %}
+{% block title %}Create account · Document Intelligence{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<main class="auth-shell">
+  <section class="auth-hero">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/>
+          <path d="M9 12.5h7M9 16h5"/>
+        </svg>
+      </span>
+      <span class="brand-text">Document <em>Intelligence</em></span>
+    </div>
+
+    <span class="kicker">A private reading desk</span>
+    <h1 class="hero-title">Your documents, <em>answerable</em>.</h1>
+    <p class="hero-lede">
+      A private desk for your team's documents. Upload once, then ask questions
+      and check every claim against the page it came from.
+    </p>
+
+    <div class="specimen">
+      <span class="specimen-tab">Specimen · Excerpt</span>
+      <p class="specimen-q">“What changed in the Q3 rollout plan?”</p>
+      <p class="specimen-a">
+        The launch moved from September to October so the rollback drill could
+        run first.
+      </p>
+      <p class="specimen-ref">↳ cited in <b>Q3-plan.pdf</b> · p. 4</p>
+    </div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="panel-head">
+      <span class="eyebrow">Get started</span>
+      <span class="pill">Secure</span>
+    </div>
+
+    <h2 class="panel-title">Create your account</h2>
+    <p class="panel-sub">A private desk for your team's documents.</p>
+
+    {% if error %}<p class="notice bad">{{ error }}</p>{% endif %}
+
+    <form method="post" action="/signup" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+
+      <label class="field">
+        <span>Full name</span>
+        <input type="text" name="username" value="{{ username or '' }}"
+               autocomplete="name" placeholder="Ada Lovelace" required>
+      </label>
+
+      <label class="field">
+        <span>Email</span>
+        <input type="email" name="email" value="{{ email or '' }}"
+               autocomplete="email" placeholder="you@company.com" required>
+      </label>
+
+      {{ password_field("password", "Password", "password",
+                        "new-password", "At least 8 characters", 8) }}
+
+      {{ password_field("confirm-password", "Confirm password", "confirm",
+                        "new-password", "Repeat your password", 8) }}
+
+      <button type="submit" class="btn primary">Create account</button>
+    </form>
+
+    <p class="switch">Already have an account? <a href="/signin">Sign in</a></p>
+    <p class="fineprint">Private workspace · Footnotes on every answer</p>
+  </section>
+</main>
+<script src="/static/js/password-reveal.js?v=3" defer></script>
+{% endblock %}

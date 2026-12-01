@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import account, brand, nav %}
+{% block title %}System · Document Intelligence{% endblock %}
+{% block body_class %}workspace admin-page{% endblock %}
+{% block content %}
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      {{ brand() }}
+      <a class="btn primary block" href="/chat/new">＋ New conversation</a>
+      {{ nav('admin', user) }}
+    </div>
+    <div class="history"></div>
+    {{ account(user, csrf_token) }}
+  </aside>
+
+  <main class="page-main">
+    <header class="page-head">
+      <div>
+        <p class="kicker">Administration</p>
+        <h1>System status</h1>
+        <p class="muted">A quick read on the services behind the desk.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <ul class="ledger">
+        <li>
+          <span class="ledger-name">API</span>
+          <span class="ledger-detail">FastAPI is serving this page</span>
+          <span class="status completed">Operational</span>
+        </li>
+        <li>
+          <span class="ledger-name">Database</span>
+          <span class="ledger-detail">PostgreSQL with pgvector</span>
+          <span class="status {{ 'completed' if db_ok else 'failed' }}">{{ 'Connected' if db_ok else 'Unavailable' }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-block">
+      <div class="section-head"><h2>Retrieval settings</h2></div>
+      <ul class="ledger">
+        {% for name, enabled in flags %}
+        <li>
+          <span class="ledger-name">{{ name }}</span>
+          <span class="ledger-detail">Configured in the backend environment</span>
+          <span class="status {{ 'completed' if enabled else 'pending' }}">{{ 'On' if enabled else 'Off' }}</span>
+        </li>
+        {% endfor %}
+        <li>
+          <span class="ledger-name">Retrieval depth</span>
+          <span class="ledger-detail">{{ candidate_count }} candidates, top {{ top_k }} kept</span>
+        </li>
+        <li>
+          <span class="ledger-name">Upload limit</span>
+          <span class="ledger-detail">{{ max_upload_mb }} MB per file</span>
+        </li>
+      </ul>
+    </section>
+  </main>
+</div>
+{% endblock %}

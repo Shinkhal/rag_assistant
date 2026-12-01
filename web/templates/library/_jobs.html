@@ -1,0 +1,28 @@
+<div id="jobs" data-jobs-url="/partials/jobs" data-active="{{ '1' if active_jobs else '0' }}">
+  {% set visible_jobs = jobs|selectattr('status', 'in', ['pending', 'processing', 'failed'])|list %}
+  {% if visible_jobs %}
+  <div class="job-list">
+    {% for job in visible_jobs %}
+    <article class="job-row">
+      <span class="file-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/>
+        </svg>
+      </span>
+      <span class="job-copy">
+        <strong>{{ job.filename }}</strong>
+        <span class="job-detail">
+          {% if job.status == 'failed' %}{{ job.error or 'Something went wrong. Upload the file again.' }}
+          {% elif job.status == 'processing' %}Getting your document ready…
+          {% else %}Waiting to be processed…{% endif %}
+        </span>
+      </span>
+      <span class="status {{ job.status }}">{{ status_label(job.status) }}</span>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted quiet-state">Nothing is waiting here. New uploads will appear while they are being prepared.</p>
+  {% endif %}
+</div>
