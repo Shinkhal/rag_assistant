@@ -19,6 +19,7 @@ fi
 
 API_HOST="${API_HOST:-127.0.0.1}"
 API_PORT="${API_PORT:-8000}"
+UI_HOST="${UI_HOST:-$API_HOST}"
 UI_PORT="${UI_PORT:-8501}"
 
 # Refuse to start on top of something that is already listening.
@@ -82,8 +83,8 @@ start_worker
 watch_backend &
 WATCHER_PID=$!
 
-echo "Starting UI       -> http://$API_HOST:$UI_PORT (reruns on frontend changes)"
-"${STREAMLIT[@]}" run frontend/app.py --server.address "$API_HOST" --server.port "$UI_PORT" \
+echo "Starting UI -> http://$UI_HOST:$UI_PORT"
+"${STREAMLIT[@]}" run frontend/app.py --server.address "$UI_HOST" --server.port "$UI_PORT" \
   --server.runOnSave true > >(sed -u "s/^/[ui] /") 2>&1 &
 UI_PID=$!
 
