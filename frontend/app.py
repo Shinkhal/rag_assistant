@@ -17,6 +17,22 @@ from core.api import call
 from ui import layout, styles
 from views import auth, chat, documents, sidebar, system
 
+
+@st.fragment(run_every="3s")
+def watch_ingestion():
+    """Poll active jobs without requiring the user to refresh the whole page."""
+    jobs = call("GET", "/ingest/jobs") or []
+    current = {job["job_id"]: job.get("status") for job in jobs}
+    previous = st.session_state.ingestion_statuses
+    terminal_transition = any(
+        previous.get(job_id) != status and
+        status in {"completed", "failed"}
+        for job_id, status in current.items()
+    )
+    st.session_state.ingestion_statuses = current
+    if terminal_transition:
+        st.rerun()
+
 state.init()
 styles.inject()
 
@@ -51,6 +67,7 @@ if chats_result is not None:
 docs_result = call("GET", "/documents")
 docs = docs_result or []
 doc_names = {d["id"]: d["filename"] for d in docs}
+watch_ingestion()
 
 sidebar.render(chats, chats_result is not None)
 state.show_notice()

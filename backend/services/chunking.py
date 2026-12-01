@@ -15,10 +15,11 @@ def extract_pages(data: bytes, filename: str) -> list[tuple[int | None, str]]:
         if not data.startswith(b"%PDF-"):
             raise ValueError("Invalid PDF")
         import pymupdf
+        from backend.config import get_settings
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
             if pdf.needs_pass:
                 raise ValueError("Encrypted PDF is not supported")
-            if len(pdf) > 1000:
+            if len(pdf) > get_settings().max_pdf_pages:
                 raise ValueError("PDF exceeds the page limit")
             pages = [(i + 1, normalize(page.get_text(sort=True))) for i, page in enumerate(pdf)]
     elif filename.lower().endswith((".txt", ".md", ".csv")):
@@ -30,11 +31,18 @@ def extract_pages(data: bytes, filename: str) -> list[tuple[int | None, str]]:
         raise ValueError("No extractable text. Scanned documents require OCR.")
     return pages
 
-def chunk_pages(pages, tokenizer, size=220, overlap=32) -> list[Chunk]:
+def chunk_pages(pages, tokenizer=None, size=220, overlap=32) -> list[Chunk]:
     from langchain_text_splitters import RecursiveCharacterTextSplitter
     if not 0 <= overlap < size:
         raise ValueError("Invalid chunk overlap")
-    splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
-        tokenizer, chunk_size=size, chunk_overlap=overlap, separators=["\n\n", "\n", ". ", " ", ""]
-    )
+    if tokenizer is not None:
+        splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
+            tokenizer, chunk_size=size, chunk_overlap=overlap,
+            separators=["\n\n", "\n", ". ", " ", ""],
+        )
+    else:
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=size * 4, chunk_overlap=overlap * 4,
+            separators=["\n\n", "\n", ". ", " ", ""],
+        )
     return [Chunk(page, part) for page, text in pages for part in splitter.split_text(text) if part.strip()]

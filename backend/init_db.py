@@ -13,9 +13,17 @@ def main():
             if not {"page", "chunk_index"} <= columns:
                 raise RuntimeError("Legacy v1 database detected. Use a new database and reindex your documents; see README.")
         Base.metadata.create_all(connection)
+        connection.execute(text(
+            "ALTER TABLE worker_heartbeat ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ NOT NULL DEFAULT now()"
+        ))
+        connection.execute(text(
+            "ALTER TABLE worker_heartbeat ADD COLUMN IF NOT EXISTS current_job_id INTEGER"
+        ))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0"))
         connection.execute(text("ALTER TABLE documents ADD COLUMN IF NOT EXISTS user_id INTEGER"))
         connection.execute(text("ALTER TABLE ingestion_jobs ADD COLUMN IF NOT EXISTS user_id INTEGER"))
+        connection.execute(text("ALTER TABLE documents ADD COLUMN IF NOT EXISTS storage_key VARCHAR(512)"))
+        connection.execute(text("ALTER TABLE ingestion_jobs ADD COLUMN IF NOT EXISTS storage_key VARCHAR(512)"))
         if not any("user_id" in fk.get("constrained_columns", [])
                    for fk in inspect(connection).get_foreign_keys("documents")):
             connection.execute(text(

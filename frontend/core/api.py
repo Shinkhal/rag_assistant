@@ -39,6 +39,12 @@ def call(method, path, *, timeout=20, **kwargs):
         st.rerun()
     if not 200 <= status < 300:
         message = ERRORS.get(status, "Something went wrong. Please try again.")
+        try:
+            detail = response.json().get("detail")
+            if isinstance(detail, str) and detail:
+                message = detail
+        except (ValueError, AttributeError):
+            pass
         st.error(message)
         return None
     try:
