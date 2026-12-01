@@ -56,7 +56,7 @@ def _sources_popover(docs, docs_ok, doc_names, scope_key):
         elif docs_ok:
             html_block('<div class="rail-empty">No documents indexed yet.</div>')
         html_block('<div class="rail-label">Add a source</div>'
-                   '<div class="rail-sub">Private to your account · PDF, TXT, Markdown or CSV · 20 MB per file.</div>')
+                   '<div class="rail-sub">Private to your account · PDF, TXT, Markdown or CSV · 5 MB per file by default.</div>')
         files = st.file_uploader("Upload", type=ALLOWED_UPLOADS, accept_multiple_files=True,
                                  label_visibility="collapsed", key="chat_document_upload")
         if files and st.button(f"Upload {len(files)} file{'s' if len(files) != 1 else ''}",

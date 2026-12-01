@@ -27,7 +27,7 @@ def render():
     with st.expander("Retrieval settings"):
         st.write("Hybrid search, reranking, query rewriting and chunking are configured in the "
                  "backend environment.")
-        st.code("ENABLE_HYBRID=true\nENABLE_RERANKING=false\nENABLE_QUERY_REWRITING=true",
+        st.code("ENABLE_HYBRID=true\nENABLE_RERANKING=false\nENABLE_QUERY_REWRITING=false",
                 language="dotenv")
     if st.button("Refresh status", key="refresh_status"):
         st.rerun()

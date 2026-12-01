@@ -19,6 +19,7 @@ class Document(Base):
     title = Column(Text, nullable=False)
     filename = Column(Text, nullable=False)
     sha256 = Column(String(64))
+    storage_key = Column(String(512))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class DocumentChunk(Base):
@@ -55,6 +56,7 @@ class IngestionJob(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     filename = Column(String(255), nullable=False)
     payload = Column(LargeBinary)
+    storage_key = Column(String(512))
     status = Column(String(20), nullable=False, default="pending", index=True)
     attempts = Column(Integer, nullable=False, default=0)
     document_id = Column(Integer, ForeignKey("documents.id", ondelete="SET NULL"))
@@ -62,3 +64,10 @@ class IngestionJob(Base):
     error = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     lease_until = Column(DateTime(timezone=True))
+
+
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeat"
+    id = Column(Integer, primary_key=True, default=1)
+    last_seen = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    current_job_id = Column(Integer, ForeignKey("ingestion_jobs.id", ondelete="SET NULL"), nullable=True)

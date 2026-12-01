@@ -6,6 +6,7 @@ DEFAULTS = {
     "chat_id": None, "page": "Chat",
     "last_metrics": {}, "notice": None,
     "pending_question": None,
+    "ingestion_statuses": {},
     "auth_view": "Sign in", "auth_redirect": None,
 }
 

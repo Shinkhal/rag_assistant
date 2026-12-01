@@ -1,0 +1,3 @@
+# Optional local embedding/reranking support.
+# The default deployment uses Gemini embeddings and does not install Torch.
+sentence-transformers>=3.3,<6

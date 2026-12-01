@@ -8,7 +8,6 @@ pydantic[email]>=2.10,<3
 PyJWT>=2.10,<3
 pwdlib[argon2]>=0.2,<1
 python-multipart>=0.0.18,<1
-sentence-transformers>=3.3,<6
 langchain-text-splitters>=0.3,<2
 PyMuPDF>=1.25,<2
 httpx>=0.27,<1

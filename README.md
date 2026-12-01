@@ -1,13 +1,13 @@
 # Intelligent Document Assistant (Advanced Hybrid RAG)
 
-A document Q&A application using FastAPI, PostgreSQL/pgvector, Sentence Transformers, Groq and Streamlit. Local embeddings keep document content off third-party embedding APIs; answer generation uses the Groq-hosted LLM.
+A document Q&A application using FastAPI, PostgreSQL/pgvector, Gemini embeddings, Groq and Streamlit. Original uploads can be kept in a private Supabase Storage bucket while searchable chunks remain in PostgreSQL/pgvector.
 
 ## Features
 
 - Admin-managed shared knowledge base; ordinary users have private chat histories.
 - Argon2 password hashing, server-controlled roles, environment-supplied JWT secret, token revocation on logout, login/registration/chat rate limiting, security headers and ownership checks.
 - Page-aware PDF extraction, TXT/Markdown/CSV support, configurable token-aware chunking, batched normalized embeddings, duplicate document detection.
-- Cosine vector retrieval + full-text candidate search, candidate-local BM25, reciprocal rank fusion, optional cross-encoder reranking and optional history-aware query rewriting.
+- Cosine vector retrieval + full-text candidate search, candidate-local BM25, reciprocal rank fusion, optional local cross-encoder reranking and optional history-aware query rewriting.
 - Document filtering, insufficient-evidence responses, persisted source excerpts and page references, retrieval and generation latency.
 - Durable Postgres ingestion jobs with lease recovery and retries, optional Redis query embedding caching, Docker Compose and test suite.
 
@@ -62,7 +62,7 @@ python -m backend.worker
 streamlit run frontend/app.py
 ```
 
-Open http://localhost:8501, log in as the provisioned admin, and navigate to Documents to upload sample files from `uploads/`. Documents and ingestion jobs are private to the account that uploaded them; RAG only searches that account's library. Refresh ingestion jobs until they complete, then use Chat to ask questions. Register other users separately.
+Open http://localhost:8501, log in as the provisioned admin, and navigate to Documents to upload sample files from `uploads/`. Documents and ingestion jobs are private to the account that uploaded them; RAG only searches that account's library. Uploads show Queued, Indexing, Ready, or Failed automatically; once a job is Ready, the document is added to the Chat picker without a manual refresh. The default free-tier profile limits files to 5 MB, 200 PDF pages, 5,000 chunks, 20 uploads per hour and 3 active jobs per user. Register other users separately.
 
 Sign-in tokens are kept only in Streamlit server-side session state; they are never written to a JavaScript-readable cookie or URL. A browser refresh or reopened tab requires signing in again. Signing out revokes the token server-side and clears the session. The workspace includes searchable conversation history, document filters, individual message citations, response timing, ingestion status, document management and a System health view. Real-time token streaming and original PDF preview are not implemented by the current backend.
 
@@ -100,13 +100,15 @@ docker compose up -d --build
 docker compose exec api python -m backend.create_admin
 ```
 
-Compose runs the API, worker, Streamlit frontend and a Redis cache container. The database is **external** and comes from `DATABASE_URL` (for example Supabase); there is no bundled database service, so `docker compose down -v` does not delete your data. The UI and API bind to loopback by default. The worker retrieves queued files from Postgres, deletes payloads after completion or terminal failure and can recover expired leases. First-time embedding-model downloads can take time; local CPU embedding inference is supported but may be slow. Generation is performed by Groq.
+Compose runs the API, worker, Streamlit frontend and a Redis cache container. The database is **external** and comes from `DATABASE_URL` (for example Supabase); there is no bundled database service, so `docker compose down -v` does not delete your data. Configure the private Supabase Storage bucket variables to keep original uploads in cloud storage; otherwise local development falls back to temporary database payloads. Gemini handles embeddings by default and Groq handles answer generation. Install `requirements-local.txt` only when using local embeddings or reranking.
 
 ## Configuration
 
 | Key | Default |
 |---|---|
 | EMBEDDING_MODEL | sentence-transformers/all-MiniLM-L6-v2 |
+| EMBEDDING_PROVIDER | gemini |
+| GEMINI_EMBEDDING_MODEL | gemini-embedding-001 |
 | EMBEDDING_DIMENSION | 384 (fixed schema; changes require migration/reindex) |
 | CHUNK_TOKENS | 220 |
 | OVERLAP_TOKENS | 32 |
@@ -115,12 +117,16 @@ Compose runs the API, worker, Streamlit frontend and a Redis cache container. Th
 | MIN_COSINE_SIMILARITY | 0.35 (calibrate on a labeled dataset) |
 | ENABLE_HYBRID | true |
 | ENABLE_RERANKING | false |
-| ENABLE_QUERY_REWRITING | true |
+| ENABLE_QUERY_REWRITING | false |
 | GROQ_API_KEY | required |
 | GROQ_MODEL | openai/gpt-oss-20b |
 | GROQ_BASE_URL | https://api.groq.com/openai/v1 |
 | GROQ_MAX_COMPLETION_TOKENS | 1024 |
 | REDIS_URL | optional |
+| STORAGE_PROVIDER | auto (`supabase` in deployment) |
+| SUPABASE_URL | required for cloud originals |
+| SUPABASE_SERVICE_ROLE_KEY | required for cloud originals |
+| STORAGE_BUCKET | documents |
 
 BM25 statistics are computed within lexical candidates, not across the entire corpus. PostgreSQL full-text search supplies independent lexical candidates. Fusion scores are ranking signals, not calibrated probabilities. Page references are retrieved evidence; the model may still make unsupported claims.
 
@@ -134,6 +140,7 @@ BM25 statistics are computed within lexical candidates, not across the entire co
 | POST | /logout | Revoke the user's existing tokens |
 | POST | /upload | Queue document ingestion (admin) |
 | GET | /ingest/jobs | View recent ingestion jobs (admin) |
+| GET | /ingest/jobs/{job_id} | View one owned ingestion job (admin) |
 | GET | /documents | List shared indexed documents |
 | DELETE | /documents/{id} | Remove document (admin) |
 | POST | /conversations/start | Create chat |

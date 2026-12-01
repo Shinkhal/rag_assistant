@@ -9,30 +9,34 @@ from ui.components import doc_row, html_block, page_header, section, stat_strip
 def _upload_card():
     with st.container(key="upload-card"):
         html_block('<div class="panel-title">Add to your private library</div>'
-                   '<div class="panel-sub">PDF, TXT, Markdown or CSV · 20 MB per file. '
+                   '<div class="panel-sub">PDF, TXT, Markdown or CSV · 5 MB per file by default. '
                    'Your uploads are private to your account and become searchable when indexing finishes.</div>')
         files = st.file_uploader("Upload documents", type=ALLOWED_UPLOADS, accept_multiple_files=True,
                                  label_visibility="collapsed")
-        if st.button("Queue for indexing", type="primary", disabled=not files,
+        if st.button("Upload and start indexing", type="primary", disabled=not files,
                      width="stretch", key="queue_upload"):
             with st.spinner("Submitting documents…"):
                 queued = upload_documents(files)
             if queued:
-                notify(f"Queued {queued} of {len(files)} document(s) for indexing.")
+                notify(f"Uploaded {queued} of {len(files)} document(s). Indexing will update automatically.")
 
 
 def _jobs_table(jobs):
     section("Ingestion queue", len(jobs))
-    if st.button("Refresh queue", key="refresh_jobs"):
-        st.rerun()
     if not jobs:
-        html_block('<div class="sidebar-empty">Nothing is being indexed right now.</div>')
+        html_block('<div class="sidebar-empty">No recent uploads.</div>')
         return
-    st.dataframe([{
-        "Job": job.get("job_id"), "Document": job.get("filename"),
-        "Status": str(job.get("status", "")).capitalize(),
-        "Chunks": job.get("chunks_stored") or "", "Error": job.get("error") or "",
-    } for job in jobs], hide_index=True, width="stretch")
+    rows = []
+    for job in jobs:
+        status = job.get("status", "pending")
+        label = {"pending": "Queued", "processing": "Indexing", "completed": "Ready",
+                 "failed": "Failed"}.get(status, status.title())
+        worker = "" if status == "completed" else (
+            "Worker active" if job.get("worker_online") else "Waiting for worker")
+        error = job.get("error") or ("Upload again to retry." if status == "failed" else "")
+        rows.append({"Document": job.get("filename", "Document"), "Status": label,
+                     "Worker": worker, "Chunks": job.get("chunks_stored") or "", "Details": error})
+    st.dataframe(rows, hide_index=True, width="stretch")
 
 
 def _remove_document(doc_names):
