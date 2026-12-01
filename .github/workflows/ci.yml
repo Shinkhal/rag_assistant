@@ -3,11 +3,33 @@ on: [push, pull_request]
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rag_ci
+          POSTGRES_PASSWORD: rag_ci_password
+          POSTGRES_DB: rag_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U rag_ci -d rag_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      JWT_SECRET: test-only-secret-do-not-use-in-production-123
+      GROQ_API_KEY: test-only-groq-key
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install fastapi sqlalchemy pgvector pydantic-settings "pydantic[email]" PyJWT "pwdlib[argon2]" python-multipart httpx requests "streamlit>=1.41,<2"
+      - run: pip install fastapi sqlalchemy pgvector "psycopg[binary]" pydantic-settings "pydantic[email]" PyJWT "pwdlib[argon2]" python-multipart httpx requests "streamlit>=1.41,<2"
       - run: python -m compileall -q backend frontend streamlit_app.py
-      - run: python -m unittest discover -s tests -v
+      - name: Run tests against PostgreSQL
+        env:
+          DATABASE_URL: postgresql+psycopg://rag_ci:rag_ci_password@127.0.0.1:${{ job.services.postgres.ports[5432] }}/rag_ci
+        run: |
+          python -m backend.init_db
+          python -m unittest discover -s tests -v
