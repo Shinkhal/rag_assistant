@@ -93,7 +93,7 @@ class LibraryTests(unittest.TestCase):
     # -- page ------------------------------------------------------------
 
     def test_library_renders_documents_and_upload_status(self):
-        with patch("web.routes.library.list_jobs", return_value=[job()]):
+        with patch("web.routes.library.list_jobs", return_value=[job(status="pending")]):
             response = self.client.get("/library")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Bring your documents together.", response.text)

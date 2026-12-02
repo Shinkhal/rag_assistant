@@ -71,13 +71,16 @@ Sign-in issues a short-lived JWT in an **HttpOnly, SameSite=Lax** cookie (`di_se
 |---|---|
 | `/` | Signed-in landing page; redirects to `/chat` |
 | `/signin`, `/signup`, `/signout` | Authentication |
-| `/chat` | New conversation, or the most recent one |
+| `/chat` | Most recently active conversation, or a blank desk |
 | `/chat/new` | Always a blank desk; the conversation is created on the first question |
 | `/c/{id}` | One conversation with its message history |
+| `POST /c/{id}/delete` | Delete one of your conversations and its messages |
 | `/library` | Upload, ingestion queue and indexed documents |
 | `/admin` | Admin-only system status and retrieval settings |
 
-Pages share one layout, one stylesheet and one small script for the streaming composer (`web/static/js/chat-stream.js`). The library page has a second small script that polls ingestion jobs and stops when the queue is idle. There is no build step and no JavaScript framework.
+Pages share one layout, one stylesheet and a few small scripts: the streaming composer (`chat-stream.js`), shared confirmation for destructive forms (`confirm.js`), and library drag-and-drop/polling (`upload-drop.js`, `library.js`). There is no build step and no JavaScript framework.
+
+Chat history lives in PostgreSQL, per account. The sidebar is grouped by the **last message** (Today, Yesterday, Previous 7 days, Older), so resuming an old chat moves it back to the top, and each row has a delete button (CSRF-protected, with a confirmation). Conversations whose first turn never produced a question stay out of the sidebar. Every stored question has an answer: if a turn fails before anything is generated its question is removed, and a partial answer is kept when the connection drops mid-stream.
 
 ## Project layout
 

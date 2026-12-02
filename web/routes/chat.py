@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.api.conversations import owned_conversation, sse_event
@@ -28,14 +29,53 @@ def bucket(created) -> int:
     return 0 if days <= 0 else 1 if days == 1 else 2 if days < 7 else 3
 
 
+def titled(conversation) -> bool:
+    """A conversation appears in history once its first question is stored."""
+    return (conversation.title or "").strip() not in {"", "New Chat"}
+
+
+def last_activity(db: Session, conversation_ids: list[int]) -> dict[int, datetime]:
+    """Timestamp of the newest message per conversation, keyed by id."""
+    if not conversation_ids:
+        return {}
+    rows = (db.query(ConversationMessage.conversation_id,
+                     func.max(ConversationMessage.created_at))
+            .filter(ConversationMessage.conversation_id.in_(conversation_ids))
+            .group_by(ConversationMessage.conversation_id)
+            .all())
+    return {conversation_id: touched for conversation_id, touched in rows}
+
+
+def _timestamp(value) -> float:
+    if value is None:
+        return 0.0
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.timestamp()
+
+
+def recent_conversations(db: Session, user_id: int, limit: int = 200):
+    """Conversations with a question, most recently active first.
+
+    The sidebar is ordered by the last message, not by when the chat was
+    created, so resuming an old conversation moves it back to the top. Empty
+    conversations (created for a turn that failed before its first question)
+    stay hidden.
+    """
+    rows = (db.query(Conversation).filter_by(user_id=user_id)
+            .filter(Conversation.title.notin_(("", "New Chat")))
+            .order_by(Conversation.id.desc()).limit(limit).all())
+    rows = [conversation for conversation in rows if titled(conversation)]
+    touched = last_activity(db, [conversation.id for conversation in rows])
+    return sorted(((conversation, touched.get(conversation.id) or conversation.created_at)
+                   for conversation in rows),
+                  key=lambda pair: _timestamp(pair[1]), reverse=True)
+
+
 def history_groups(db: Session, user_id: int):
     groups = {label: [] for label in BUCKETS}
-    conversations = (db.query(Conversation).filter_by(user_id=user_id)
-                     .order_by(Conversation.id.desc()).limit(200).all())
-    for conversation in conversations:
-        if (conversation.title or "").strip() in {"", "New Chat"}:
-            continue
-        groups[BUCKETS[bucket(conversation.created_at)]].append(conversation)
+    for conversation, when in recent_conversations(db, user_id):
+        groups[BUCKETS[bucket(when)]].append(conversation)
     return [(label, items) for label, items in groups.items() if items]
 
 
@@ -61,10 +101,9 @@ def _page(request: Request, db: Session, user: User, conversation=None):
 
 @router.get("/chat")
 def chat_page(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    latest = (db.query(Conversation).filter_by(user_id=user.id)
-              .order_by(Conversation.id.desc()).first())
-    if latest is not None:
-        return RedirectResponse(f"/c/{latest.id}", status_code=303)
+    recent = recent_conversations(db, user.id)
+    if recent:
+        return RedirectResponse(f"/c/{recent[0][0].id}", status_code=303)
     return _page(request, db, user)
 
 
@@ -80,6 +119,31 @@ def conversation_page(conversation_id: int, request: Request,
                       user: User = Depends(require_user), db: Session = Depends(get_db)):
     conversation = owned_conversation(db, conversation_id, user.id)
     return _page(request, db, user, conversation)
+
+
+@router.post("/c/{conversation_id}/delete")
+def delete_conversation(conversation_id: int, request: Request, csrf_token: str = Form(""),
+                        current: str = Form(""), user: User = Depends(require_user),
+                        db: Session = Depends(get_db)):
+    """Delete one of your conversations (its messages cascade with it)."""
+    verify_csrf(request, csrf_token)
+    conversation = owned_conversation(db, conversation_id, user.id)
+    db.delete(conversation)
+    db.commit()
+
+    # Stay in the chat being read; deleting the open chat falls back to the
+    # most recently active one (or the empty desk).
+    try:
+        target = int(current)
+    except (TypeError, ValueError):
+        target = None
+    if target is not None and target != conversation_id:
+        try:
+            owned_conversation(db, target, user.id)
+            return RedirectResponse(f"/c/{target}", status_code=303)
+        except HTTPException:
+            pass
+    return RedirectResponse("/chat", status_code=303)
 
 
 @router.get("/partials/history")

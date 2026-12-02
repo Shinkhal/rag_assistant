@@ -13,6 +13,7 @@ from backend.security import chat_limiter
 from backend.services.generation import FALLBACK, GENERATION_ERRORS, generate, rewrite_query
 from backend.services.retrieval import retrieve
 from backend.services.turn import (
+    forget_question,
     prior_turns,
     record_answer,
     record_question,
@@ -74,18 +75,24 @@ def chat(request: ChatRequest, user=Depends(get_current_user), db: Session = Dep
     candidates = retrieve(db, query, user_id=user.id, document_ids=request.document_ids)
     retrieval_ms = (perf_counter() - started) * 1000
 
-    record_question(db, conversation, request.question)
+    started = perf_counter()
+    question_id = record_question(db, conversation, request.question)
 
     started = perf_counter()
     try:
         answer = generate(query, candidates)
-    except GENERATION_ERRORS:
-        raise HTTPException(503, "Language model temporarily unavailable")
-    generation_ms = (perf_counter() - started) * 1000
+        generation_ms = (perf_counter() - started) * 1000
 
-    insufficient = answer == FALLBACK or not candidates
-    sources = sources_for(candidates, insufficient)
-    record_answer(db, conversation, answer, sources)
+        insufficient = answer == FALLBACK or not candidates
+        sources = sources_for(candidates, insufficient)
+        record_answer(db, conversation, answer, sources)
+    except GENERATION_ERRORS:
+        forget_question(db, conversation, question_id)
+        raise HTTPException(503, "Language model temporarily unavailable")
+    except Exception:
+        # Do not leave a question behind when the answer could not be stored.
+        forget_question(db, conversation, question_id)
+        raise
     return ChatResponse(answer=answer, sources=sources, retrieval_ms=retrieval_ms,
                         generation_ms=generation_ms, insufficient_evidence=insufficient)
 

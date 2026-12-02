@@ -1,12 +1,7 @@
-/* Library page: confirm destructive actions and poll ingestion jobs while
-   any upload is still being indexed. Stops as soon as the queue is idle. */
+/* Library page: poll ingestion jobs while any upload is still being indexed.
+   Stops as soon as the queue is idle. Destructive forms are confirmed by the
+   shared confirm.js. */
 (() => {
-  document.querySelectorAll('[data-confirm]').forEach((form) => {
-    form.addEventListener('submit', (event) => {
-      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
-    });
-  });
-
   const jobs = document.getElementById('jobs');
   if (!jobs) return;
 

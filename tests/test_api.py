@@ -103,12 +103,15 @@ class ApiTests(unittest.TestCase):
     def test_documents_and_ingestion_jobs_are_account_scoped(self):
         from backend.models import Document, IngestionJob, User
 
-        self.assertEqual(self.client.post("/upload", headers=self.headers,
-                                          files={"file": ("mine.txt", b"my private document", "text/plain")}).status_code,
-                         202)
         with self.factory() as db:
             first_user = db.query(User).filter_by(email=self.email).one()
             first_user_id = first_user.id
+            # Insert the job directly rather than through /upload: a pending
+            # job would be claimed by the live ingestion worker, which then
+            # holds row locks that make this test's cleanup wait on an
+            # external process.
+            db.add(IngestionJob(user_id=first_user.id, filename="mine.txt",
+                                payload=b"my private document", status="completed"))
             first_job = db.query(IngestionJob).filter_by(
                 filename="mine.txt", user_id=first_user.id).one()
             self.assertEqual(first_job.user_id, first_user.id)
@@ -119,7 +122,8 @@ class ApiTests(unittest.TestCase):
             db.add(other_user)
             db.flush()
             db.add(Document(user_id=other_user.id, title="secret", filename="secret.txt", sha256="other-hash"))
-            db.add(IngestionJob(user_id=other_user.id, filename="secret.txt", payload=b"secret"))
+            db.add(IngestionJob(user_id=other_user.id, filename="secret.txt",
+                                payload=b"secret", status="completed"))
             other_user_id = other_user.id
             db.commit()
 
@@ -202,7 +206,7 @@ class ApiTests(unittest.TestCase):
                                     json={"conversation_id":chat["conversation_id"],"question":"   "})
         self.assertEqual(response.status_code, 422)
 
-    def test_failed_generation_keeps_user_question(self):
+    def test_failed_generation_drops_the_unanswered_question(self):
         chat = self.client.post("/conversations/start", headers=self.headers).json()
         with patch("backend.api.conversations.retrieve", return_value=[]), \
              patch("backend.api.conversations.generate", side_effect=httpx.HTTPError("unavailable")):
@@ -210,9 +214,29 @@ class ApiTests(unittest.TestCase):
                                         json={"conversation_id":chat["conversation_id"],"question":"Will this persist?"})
         self.assertEqual(response.status_code, 503)
         history = self.client.get(f"/conversations/messages/{chat['conversation_id']}", headers=self.headers).json()
-        self.assertEqual(len(history), 1)
-        self.assertEqual(history[0]["role"], "user")
-        self.assertEqual(history[0]["message"], "Will this persist?")
+        self.assertEqual(history, [])
+        listing = self.client.get("/conversations/list", headers=self.headers).json()
+        self.assertEqual(listing[0]["title"], "New Chat")
+
+    def test_failed_turn_keeps_the_earlier_exchange(self):
+        chat = self.client.post("/conversations/start", headers=self.headers).json()
+        candidate = Candidate(1, 1, "example.pdf", 2, "Python supports decorators.", .8)
+        with patch("backend.api.conversations.retrieve", return_value=[candidate]), \
+             patch("backend.api.conversations.generate", return_value="Python supports decorators [S1]."):
+            self.client.post("/conversations/chat", headers=self.headers,
+                             json={"conversation_id":chat["conversation_id"],
+                                   "question":"What does Python support?"})
+        with patch("backend.api.conversations.retrieve", return_value=[]), \
+             patch("backend.api.conversations.generate", side_effect=httpx.HTTPError("unavailable")):
+            response = self.client.post("/conversations/chat", headers=self.headers,
+                                        json={"conversation_id":chat["conversation_id"],
+                                              "question":"And now?"})
+        self.assertEqual(response.status_code, 503)
+        history = self.client.get(f"/conversations/messages/{chat['conversation_id']}", headers=self.headers).json()
+        self.assertEqual([row["role"] for row in history], ["user", "assistant"])
+        self.assertEqual(history[0]["message"], "What does Python support?")
+        listing = self.client.get("/conversations/list", headers=self.headers).json()
+        self.assertEqual(listing[0]["title"], "What does Python support?")
 
     def test_login_rate_limit(self):
         with patch("backend.api.auth.login_limiter", SlidingWindowLimiter(limit=1, window_seconds=60)):

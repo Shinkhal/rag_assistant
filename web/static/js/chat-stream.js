@@ -149,6 +149,8 @@
         break;
       case 'error':
         showError(data.message);
+        // A partial answer may still have been kept for this turn.
+        refreshHistory(conversationInput.value);
         break;
       default:
         break;

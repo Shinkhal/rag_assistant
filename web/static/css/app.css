@@ -371,10 +371,17 @@ body.chat-page { overflow: hidden; }
   text-transform: uppercase;
   color: #94a3b8;
 }
-.history-item {
-  display: block;
-  padding: 8px 10px;
+.history-row {
+  display: flex;
+  align-items: center;
   border-radius: 8px;
+}
+.history-row:hover { background: var(--surface-muted); }
+.history-row.active { background: var(--accent-soft); }
+.history-item {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
   text-decoration: none;
   color: #64748b;
   font-size: 14px;
@@ -382,8 +389,26 @@ body.chat-page { overflow: hidden; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.history-item:hover { background: var(--surface-muted); color: var(--ink); }
-.history-item.active { background: var(--accent-soft); color: var(--accent-strong); }
+.history-row:hover .history-item { color: var(--ink); }
+.history-row.active .history-item { color: var(--accent-strong); }
+.history-remove { display: flex; margin: 0; }
+.history-delete {
+  display: inline-flex;
+  padding: 5px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  opacity: 0;
+}
+.history-delete svg { width: 15px; height: 15px; }
+.history-row:hover .history-delete,
+.history-row:focus-within .history-delete,
+.history-delete:focus-visible { opacity: 1; }
+.history-delete:hover { color: var(--danger); background: var(--danger-soft); }
+.history-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: none) { .history-delete { opacity: 1; } }
 .history-empty { font-size: 13px; color: #94a3b8; }
 
 .sidebar-account {

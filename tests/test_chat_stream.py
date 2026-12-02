@@ -14,6 +14,7 @@ from backend.auth import get_current_user
 from backend.database import get_db
 from backend.main import app
 from backend.services.ranking import Candidate
+from backend.services.turn import stream_turn
 
 
 def parse_events(body: str) -> list[tuple[str, object]]:
@@ -67,7 +68,8 @@ class ChatStreamTests(unittest.TestCase):
              patch("backend.services.turn.retrieve", return_value=self.candidates), \
              patch("backend.services.turn.stream_answer",
                    side_effect=lambda q, c: iter(["The launch ", "moved."])), \
-             patch("backend.services.turn.record_question"), \
+             patch("backend.services.turn.record_question",
+                   return_value=11), \
              patch("backend.services.turn.record_answer", side_effect=record_answer):
             response = self.post()
 
@@ -102,7 +104,9 @@ class ChatStreamTests(unittest.TestCase):
              patch("backend.services.turn.rewrite_query", side_effect=lambda q, h: q), \
              patch("backend.services.turn.retrieve", return_value=self.candidates), \
              patch("backend.services.turn.stream_answer", side_effect=ValueError("boom")), \
-             patch("backend.services.turn.record_question"), \
+             patch("backend.services.turn.record_question",
+                   return_value=11), \
+             patch("backend.services.turn.forget_question") as forget, \
              patch("backend.services.turn.record_answer"):
             response = self.post()
 
@@ -110,6 +114,76 @@ class ChatStreamTests(unittest.TestCase):
         events = parse_events(response.text)
         self.assertEqual(events[-1][0], "error")
         self.assertIn("unavailable", events[-1][1]["message"])
+        forget.assert_called_once()
+        self.assertEqual(forget.call_args.args[2], 11)
+
+    def test_stream_keeps_a_partial_answer_when_generation_drops(self):
+        def flaky(query, candidates):
+            yield "Half an "
+            raise ValueError("connection reset")
+
+        with patch("backend.api.conversations.chat_limiter"), \
+             patch("backend.api.conversations.owned_conversation",
+                   return_value=SimpleNamespace(id=1, title="New Chat")), \
+             patch("backend.services.turn.prior_turns", return_value=[]), \
+             patch("backend.services.turn.rewrite_query", side_effect=lambda q, h: q), \
+             patch("backend.services.turn.retrieve", return_value=self.candidates), \
+             patch("backend.services.turn.stream_answer", side_effect=flaky), \
+             patch("backend.services.turn.record_question",
+                   return_value=11), \
+             patch("backend.services.turn.forget_question") as forget, \
+             patch("backend.services.turn.record_answer") as record_answer:
+            response = self.post()
+
+        events = parse_events(response.text)
+        self.assertEqual(events[-1][0], "error")
+        record_answer.assert_called_once()
+        self.assertEqual(record_answer.call_args.args[2], "Half an")
+        self.assertEqual(record_answer.call_args.args[3], [])
+        forget.assert_not_called()
+
+    def test_closing_the_stream_keeps_the_partial_answer(self):
+        conversation = SimpleNamespace(id=1, title="New Chat")
+        with patch("backend.services.turn.prior_turns", return_value=[]), \
+             patch("backend.services.turn.rewrite_query", side_effect=lambda q, h: q), \
+             patch("backend.services.turn.retrieve", return_value=self.candidates), \
+             patch("backend.services.turn.stream_answer",
+                   side_effect=lambda q, c: iter(["Half an "])), \
+             patch("backend.services.turn.record_question", return_value=11), \
+             patch("backend.services.turn.forget_question") as forget, \
+             patch("backend.services.turn.record_answer") as record_answer:
+            turn = stream_turn(None, user_id=7, conversation=conversation,
+                               question="What changed?", document_ids=None)
+            next(turn)  # status: rewriting
+            next(turn)  # status: retrieving
+            next(turn)  # sources
+            next(turn)  # token: Half an
+            turn.close()
+
+        record_answer.assert_called_once()
+        self.assertEqual(record_answer.call_args.args[2], "Half an")
+        forget.assert_not_called()
+
+    def test_closing_the_stream_before_any_token_drops_the_question(self):
+        conversation = SimpleNamespace(id=1, title="New Chat")
+        with patch("backend.services.turn.prior_turns", return_value=[]), \
+             patch("backend.services.turn.rewrite_query", side_effect=lambda q, h: q), \
+             patch("backend.services.turn.retrieve", return_value=self.candidates), \
+             patch("backend.services.turn.stream_answer",
+                   side_effect=lambda q, c: iter([])), \
+             patch("backend.services.turn.record_question", return_value=11), \
+             patch("backend.services.turn.forget_question") as forget, \
+             patch("backend.services.turn.record_answer") as record_answer:
+            turn = stream_turn(None, user_id=7, conversation=conversation,
+                               question="What changed?", document_ids=None)
+            next(turn)  # status: rewriting
+            next(turn)  # status: retrieving
+            next(turn)  # sources
+            turn.close()
+
+        record_answer.assert_not_called()
+        forget.assert_called_once()
+        self.assertEqual(forget.call_args.args[2], 11)
 
     def test_insufficient_evidence_streams_fallback_without_sources(self):
         def record_answer(db, conversation, answer, sources):
