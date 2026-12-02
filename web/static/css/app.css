@@ -44,6 +44,9 @@
 /* Keep scrolling available without a visible browser scrollbar. */
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+html, body, .page-main, .messages, .history { scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, .page-main::-webkit-scrollbar,
+.messages::-webkit-scrollbar, .history::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 html, body { height: 100%; }
 
