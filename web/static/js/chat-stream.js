@@ -51,6 +51,22 @@
     meta.className = 'answer-meta';
   }
 
+  // The live node is reused while an answer streams. Before starting the
+  // next question, freeze the completed answer as a normal assistant turn so
+  // clearing the live node cannot erase the conversation on screen.
+  function archiveLive() {
+    if (live.hidden) return;
+    const hasContent = answer.textContent.trim() || liveSources.innerHTML.trim()
+      || meta.textContent.trim();
+    if (!hasContent) return;
+
+    const archived = live.cloneNode(true);
+    archived.removeAttribute('id');
+    archived.hidden = false;
+    archived.className = 'turn assistant';
+    messages.insertBefore(archived, live);
+  }
+
   function setBusy(state) {
     streaming = state;
     submit.disabled = state;
@@ -208,6 +224,7 @@
     const question = box.value.trim();
     if (!question) return;
 
+    archiveLive();
     addUserTurn(question);
     clearLive();
     meta.textContent = 'Understanding the question…';
