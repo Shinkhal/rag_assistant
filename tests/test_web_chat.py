@@ -11,7 +11,7 @@ from backend.main import app
 from backend.models import Conversation, ConversationMessage, Document
 from web.routes.chat import bucket
 from web.security import get_optional_user
-from web.templating import citations
+from web.templating import answer_markdown, citations
 
 
 class FakeQuery:
@@ -310,6 +310,16 @@ class HelperTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", result)
         self.assertIn('<a href="#S1">S1</a>', result)
         self.assertIn('<a href="#S2">S2</a>', result)
+
+    def test_answer_markdown_formats_safe_model_output(self):
+        result = str(answer_markdown(
+            "The **RAG project** uses `pgvector`.\n\n- Ingestion\n- Retrieval [S1]"
+        ))
+        self.assertIn("<strong>RAG project</strong>", result)
+        self.assertIn("<code>pgvector</code>", result)
+        self.assertIn('<ul class="answer-list">', result)
+        self.assertIn('<a href="#S1">S1</a>', result)
+        self.assertNotIn("<script>", result)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,9 @@ STATIC_DIR = BASE_DIR / "static"
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 CITATION = re.compile(r"\[S(\d+)\]")
+INLINE_CODE = re.compile(r"`([^`\n]+)`")
+BOLD = re.compile(r"\*\*([^*\n]+)\*\*")
+ITALIC = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)")
 
 
 def citations(text) -> Markup:
@@ -28,6 +31,68 @@ def citations(text) -> Markup:
 
 
 templates.env.filters["citations"] = citations
+
+
+def _inline_markdown(text: str) -> str:
+    text = INLINE_CODE.sub(r"<code>\1</code>", text)
+    text = BOLD.sub(r"<strong>\1</strong>", text)
+    text = ITALIC.sub(r"<em>\1</em>", text)
+    return text
+
+
+def answer_markdown(text) -> Markup:
+    """Render the small safe Markdown subset used by model answers.
+
+    The input is escaped before any formatting is applied, so generated HTML
+    or document content cannot become executable markup. Citations remain
+    links to the source footnotes rendered beside the answer.
+    """
+    escaped = str(escape(str(text or "")))
+    escaped = CITATION.sub(r'<sup class="cite"><a href="#S\1">S\1</a></sup>', escaped)
+    lines = escaped.splitlines()
+    output: list[str] = []
+    paragraph: list[str] = []
+    in_list = False
+
+    def flush_paragraph():
+        if paragraph:
+            output.append(f"<p>{_inline_markdown('<br>'.join(paragraph))}</p>")
+            paragraph.clear()
+
+    for line in lines:
+        if not line.strip():
+            flush_paragraph()
+            if in_list:
+                output.append("</ul>")
+                in_list = False
+            continue
+        heading = re.match(r"^(#{1,3})\s+(.+)$", line)
+        bullet = re.match(r"^\s*[-*]\s+(.+)$", line)
+        if heading:
+            flush_paragraph()
+            if in_list:
+                output.append("</ul>")
+                in_list = False
+            level = len(heading.group(1))
+            output.append(f"<h{level}>{_inline_markdown(heading.group(2))}</h{level}>")
+        elif bullet:
+            flush_paragraph()
+            if not in_list:
+                output.append('<ul class="answer-list">')
+                in_list = True
+            output.append(f"<li>{_inline_markdown(bullet.group(1))}</li>")
+        else:
+            if in_list:
+                output.append("</ul>")
+                in_list = False
+            paragraph.append(line)
+    flush_paragraph()
+    if in_list:
+        output.append("</ul>")
+    return Markup("".join(output))
+
+
+templates.env.filters["answer_markdown"] = answer_markdown
 
 STATUS_LABELS = {"pending": "Queued", "processing": "Indexing",
                  "completed": "Ready", "failed": "Failed"}

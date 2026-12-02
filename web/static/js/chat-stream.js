@@ -18,6 +18,7 @@
   const scopeBoxes = [...document.querySelectorAll('[data-scope]')];
 
   let streaming = false;
+  let liveText = '';
   const enabled = !box.disabled;
 
   // ---- document scope ------------------------------------------------
@@ -45,10 +46,30 @@
   }
 
   function clearLive() {
+    liveText = '';
     answer.textContent = '';
     liveSources.innerHTML = '';
     meta.textContent = '';
     meta.className = 'answer-meta';
+  }
+
+  function escapeHtml(value) {
+    return value.replace(/[&<>\"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[character]));
+  }
+
+  function formatAnswer(value) {
+    let html = escapeHtml(value);
+    html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
+    return html.replace(/\[S(\d+)\]/g,
+      '<sup class="cite"><a href="#S$1">S$1</a></sup>');
+  }
+
+  function paintAnswer() {
+    answer.innerHTML = formatAnswer(liveText);
   }
 
   // The live node is reused while an answer streams. Before starting the
@@ -151,7 +172,8 @@
         renderSources(data);
         break;
       case 'token':
-        answer.textContent += data.text;
+        liveText += data.text;
+        paintAnswer();
         scroll();
         break;
       case 'done':
@@ -237,7 +259,10 @@
 
     try {
       await streamTurn(payload);
-      if (!answer.textContent) answer.textContent = 'No answer was returned.';
+      if (!liveText) {
+        liveText = 'No answer was returned.';
+        paintAnswer();
+      }
     } catch (error) {
       showError(error.message);
     } finally {

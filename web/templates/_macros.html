@@ -23,7 +23,7 @@
   </article>
   {% else %}
   <article class="turn assistant">
-    <div class="answer">{{ message.message|citations }}</div>
+    <div class="answer">{{ message.message|answer_markdown }}</div>
     {{ sources(message.sources) }}
   </article>
   {% endif %}

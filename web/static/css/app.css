@@ -510,7 +510,16 @@ body.chat-page { overflow: hidden; }
 }
 
 .turn.assistant { padding: 0 4px; }
-.answer { white-space: pre-wrap; line-height: 1.72; font-size: 15px; }
+.answer { line-height: 1.72; font-size: 15px; }
+.answer p { margin: 0 0 14px; }
+.answer p:last-child { margin-bottom: 0; }
+.answer h1, .answer h2, .answer h3 { margin: 0 0 10px; line-height: 1.25; letter-spacing: -0.025em; }
+.answer h1 { font-size: 1.35em; }
+.answer h2 { font-size: 1.2em; }
+.answer h3 { font-size: 1.05em; }
+.answer-list { margin: 0 0 14px; padding-left: 22px; }
+.answer-list li { padding-left: 4px; margin: 4px 0; }
+.answer code { padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-muted); font: .9em ui-monospace, SFMono-Regular, Menlo, monospace; }
 .cite a {
   padding: 0 1px;
   font-size: 11px;
