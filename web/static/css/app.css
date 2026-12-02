@@ -569,9 +569,11 @@ body.chat-page { overflow: hidden; }
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--surface);
+  color: var(--ink);
   cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
-.suggestion:hover { border-color: var(--accent); color: var(--accent); }
+.suggestion:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
 .composer {
   display: flex;
