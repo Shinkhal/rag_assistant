@@ -41,6 +41,10 @@
 }
 *::-webkit-scrollbar-thumb:hover { background: #73757d; background-clip: content-box; }
 
+/* Keep scrolling available without a visible browser scrollbar. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
 html, body { height: 100%; }
 
 body {
@@ -631,8 +635,7 @@ body.chat-page { overflow: hidden; }
   max-width: 1240px;
   width: 100%;
   margin: 0 auto;
-  scrollbar-width: thin;
-  scrollbar-color: #4b4d53 transparent;
+  scrollbar-width: none;
 }
 
 .page-head {
