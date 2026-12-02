@@ -6,7 +6,13 @@
   if (!jobs) return;
 
   const url = jobs.dataset.jobsUrl || '/partials/jobs';
+  const uploadPending = jobs.dataset.uploadPending === '1';
   let timer = null;
+
+  // The upload redirect can arrive before the worker has committed its job.
+  // Remove the one-shot query string before polling so the eventual reload
+  // does not start the pending state again.
+  if (uploadPending) history.replaceState({}, '', '/library');
 
   function stop() {
     if (timer) {
@@ -30,11 +36,17 @@
       }
       jobs.innerHTML = next.innerHTML;
       jobs.dataset.active = next.dataset.active;
-      if (next.dataset.active !== '1') stop();
+      if (next.dataset.active !== '1') {
+        stop();
+        if (uploadPending) window.location.reload();
+      }
     } catch {
       /* transient network error: try again on the next tick */
     }
   }
 
-  if (jobs.dataset.active === '1') timer = setInterval(refresh, 4000);
+  if (jobs.dataset.active === '1' || uploadPending) {
+    refresh();
+    timer = setInterval(refresh, 4000);
+  }
 })();

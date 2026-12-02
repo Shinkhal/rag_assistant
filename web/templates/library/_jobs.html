@@ -1,4 +1,5 @@
-<div id="jobs" data-jobs-url="/partials/jobs" data-active="{{ '1' if active_jobs else '0' }}">
+<div id="jobs" data-jobs-url="/partials/jobs" data-active="{{ '1' if active_jobs else '0' }}"
+     data-upload-pending="{{ '1' if upload_pending else '0' }}">
   {% set visible_jobs = jobs|selectattr('status', 'in', ['pending', 'processing', 'failed'])|list %}
   {% if visible_jobs %}
   <div class="job-list">
@@ -23,6 +24,8 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="muted quiet-state">Nothing is waiting here. New uploads will appear while they are being prepared.</p>
+  <p class="muted quiet-state">
+    {% if active_jobs %}Preparing your upload…{% else %}Nothing is waiting here. New uploads will appear while they are being prepared.{% endif %}
+  </p>
   {% endif %}
 </div>

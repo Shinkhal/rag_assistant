@@ -39,11 +39,13 @@ def library_page(request: Request, user: User = Depends(require_user),
                  db: Session = Depends(get_db)):
     settings = get_settings()
     jobs = list_jobs(db, user.id)
+    upload_pending = int(request.query_params.get("queued") or 0) > 0
     return render(request, "library/index.html", {
         "user": user,
         "documents": list_documents(db, user.id),
         "jobs": jobs,
         "active_jobs": active_jobs(jobs),
+        "upload_pending": upload_pending,
         "max_upload_mb": settings.max_upload_bytes // (1024 * 1024),
         "max_upload_bytes": settings.max_upload_bytes,
         "notice": _notice(request),
@@ -87,4 +89,5 @@ def jobs_partial(request: Request, user: User = Depends(require_user),
     return render(request, "library/_jobs.html", {
         "jobs": jobs,
         "active_jobs": active_jobs(jobs),
+        "upload_pending": False,
     })

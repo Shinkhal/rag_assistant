@@ -64,7 +64,7 @@
     </section>
 
     {% set attention_jobs = jobs|selectattr('status', 'in', ['pending', 'processing', 'failed'])|list %}
-    {% if attention_jobs %}
+    {% if attention_jobs or upload_pending %}
     <section class="section-block upload-status">
       <div class="section-head">
         <div>
